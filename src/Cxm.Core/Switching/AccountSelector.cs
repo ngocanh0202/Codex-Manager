@@ -5,7 +5,8 @@ namespace Cxm.Core.Switching;
 
 /// <param name="Account">The next usable account, or null when there is none.</param>
 /// <param name="EarliestAccount">Without a usable account: the one whose quota comes back first.</param>
-public sealed record Selection(string? Account, string? EarliestAccount, DateTimeOffset? EarliestAt);
+/// <param name="SomeUnknown">Without a usable account: some could not be read or need a new login, so they may still have quota.</param>
+public sealed record Selection(string? Account, string? EarliestAccount, DateTimeOffset? EarliestAt, bool SomeUnknown = false);
 
 public sealed class AccountSelector(StateStore state, IQuotaService quota)
 {
@@ -18,7 +19,8 @@ public sealed class AccountSelector(StateStore state, IQuotaService quota)
         {
             var snapshot = await quota.ReadAsync(account, ct).ConfigureAwait(false);
             if (snapshot.Status == QuotaStatus.Available && account != current) return new Selection(account, null, null);
-            if (snapshot.Status == QuotaStatus.Exhausted && snapshot.AvailableAt is { } at && !(none.EarliestAt <= at)) none = new Selection(null, account, at);
+            if (snapshot.Status is QuotaStatus.Unknown or QuotaStatus.NeedsLogin && account != current) none = none with { SomeUnknown = true };
+            if (snapshot.Status == QuotaStatus.Exhausted && snapshot.AvailableAt is { } at && !(none.EarliestAt <= at)) none = none with { EarliestAccount = account, EarliestAt = at };
         }
         return none;
     }

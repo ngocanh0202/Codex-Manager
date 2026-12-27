@@ -47,7 +47,7 @@ public abstract class SessionRunnerTestBase : IDisposable
         while (!condition())
         {
             try { await Task.Delay(25, _stop.Token); }
-            catch (OperationCanceledException) { Assert.Fail($"timed out; notices: {string.Join(", ", _notices)}; starts: {string.Join(" | ", Starts().Select(s => s.User + ":" + string.Join(' ', s.Args)))}"); }
+            catch (OperationCanceledException) { Assert.Fail($"timed out; notices: {string.Join(", ", _notices)}; starts: {string.Join(" | ", Starts().Select(s => s.User + ":" + string.Join(' ', s.Args)))}; log: {string.Join(" | ", _fake.Log())}"); }
         }
     }
 
@@ -255,6 +255,53 @@ public sealed class SessionRunnerUncertainTests : SessionRunnerTestBase
     }
 
     [Fact]
+    public async Task Conversation_started_with_new_is_the_one_that_is_reopened()
+    {
+        _fake.Script(new { quotas = Quotas(), keepsFilesOpen = true, startsNew = true });
+        var run = Runner().RunAsync(_project, [], _stop.Token);
+        await Until(() => TurnsDone == 1);
+        _fake.Script(new { quotas = Quotas("plus-exhausted") });
+        await Until(() => Starts().Count == 2);
+        var newest = Directory.GetFiles(_home.Paths.CodexSessions, "*.jsonl", SearchOption.AllDirectories).MaxBy(File.GetCreationTimeUtc)!;
+        Assert.Equal(["resume", Path.GetFileNameWithoutExtension(newest)[^36..], "--no-daemon"], Starts()[1].Args);
+        Assert.Equal(new RunnerNotice.Switched("a", "b", null, null, 0), Assert.Single(_notices));
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Another_codex_in_the_same_folder_is_never_mistaken_for_ours()
+    {
+        // Both hit the limit; each runner must reopen its own conversation.
+        _fake.Script(new { quotas = Quotas(), limited = new[] { "a" }, turnLengthMs = 1500, keepsFilesOpen = true });
+        var one = Runner().RunAsync(_project, ["-s", "read-only"], _stop.Token);
+        var two = Runner().RunAsync(_project, ["-s", "workspace-write"], _stop.Token);
+        await Until(() => Starts().Count == 2);
+        _fake.Script(new { quotas = Quotas("plus-exhausted"), keepsFilesOpen = true });
+        await Until(() => Starts().Count == 4);
+        Assert.Equal(2, Starts().Skip(2).Select(start => start.Args[1]).Distinct().Count());
+        Assert.All(Starts().Skip(2), start => Assert.Equal("resume", start.Args[0]));
+        _stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll(one, two));
+    }
+
+    [Fact]
+    public async Task Second_switch_asked_during_a_switch_is_carried_out_too()
+    {
+        _fake.Script(new { quotas = Quotas() });
+        var runner = Runner();
+        var run = runner.RunAsync(_project, [], _stop.Token);
+        await Until(() => TurnsDone == 1);
+        await Task.Delay(200);
+        var first = runner.SwitchToAsync("b", _stop.Token);
+        var second = runner.SwitchToAsync("c", _stop.Token);
+        Assert.Equal(SwitchResult.Switched, await first);
+        Assert.Equal(SwitchResult.Switched, await second);
+        Assert.Equal("c", _home.State.Load().ActiveAccount);
+        await Until(() => Starts()[^1].User == "c");
+        await Stop(run);
+    }
+
+    [Fact]
     public async Task Session_from_another_app_picked_from_the_list_is_followed()
     {
         var id = WriteSession("codex_vscode", false);
@@ -316,11 +363,11 @@ public sealed class SessionRunnerModelTests : SessionRunnerTestBase
     [Fact]
     public async Task Every_account_uses_its_own_model()
     {
-        Prefer("a", "big");
+        Prefer("a", "model-a");
         Prefer("b", "tiny");
         var run = await StartThenExhaustA(Runner(), new { quotas = Quotas("plus-exhausted"), models = new { b = new[] { "small", "tiny", "big" } } });
         await Until(() => TurnsDone == 2);
-        Assert.Equal(["-m", "big", "--no-daemon"], Starts()[0].Args);
+        Assert.Equal(["-m", "model-a", "--no-daemon"], Starts()[0].Args);
         Assert.Equal(["resume", SessionId(), "-m", "tiny", "--no-daemon"], Starts()[1].Args);
         Assert.Equal(new RunnerNotice.Switched("a", "b", null, "tiny", 0), Assert.Single(_notices));
         await Stop(run);
@@ -351,6 +398,16 @@ public sealed class SessionRunnerModelTests : SessionRunnerTestBase
         await Until(() => TurnsDone == 3);
         Assert.Equal(["big", "small", "big"], Starts().Select(start => start.Args[Array.IndexOf(start.Args, "-m") + 1]));
         await Stop(run);
+    }
+
+    [Fact]
+    public async Task Chosen_model_that_is_gone_is_noticed_before_opening_codex()
+    {
+        Prefer("a", "gone");
+        _fake.Script(new { quotas = Quotas(), models = new { a = new[] { "small" } }, exitCode = 0 });
+        await Runner().RunAsync(_project, [], _stop.Token);
+        Assert.Equal(["-m", "small", "--no-daemon"], Assert.Single(Starts()).Args);
+        Assert.Equal(["a không còn dùng được model gone, nên phiên này dùng small."], Cxm.UI.QuotaText.Notice(Assert.Single(_notices), DateTimeOffset.Now));
     }
 
     [Theory]

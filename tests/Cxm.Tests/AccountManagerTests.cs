@@ -98,6 +98,26 @@ public sealed class AccountManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Account_stays_when_its_login_cannot_be_deleted()
+    {
+        _home.AddAccounts("a", "b");
+        using (File.Open(_home.Paths.AccountAuth("b"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Contains("đang được dùng", (await Assert.ThrowsAsync<CxmException>(() => _manager.RemoveAsync("b", default))).Message);
+        Assert.Equal(["a", "b"], _home.State.Load().Accounts);
+        await _manager.RemoveAsync("b", default);
+        Assert.False(Directory.Exists(_home.Paths.AccountHome("b")));
+    }
+
+    [Fact]
+    public async Task Api_key_login_explains_how_to_continue()
+    {
+        _home.AddAccounts("a", "b");
+        File.WriteAllText(_home.Paths.CodexAuth, """{"auth_mode":"apikey","OPENAI_API_KEY":"SECRET"}""");
+        Assert.Contains("codex logout", Cxm.UI.QuotaText.Problem(await _manager.UseAsync("b", default)));
+        Assert.Contains("SECRET", File.ReadAllText(_home.Paths.CodexAuth));
+    }
+
+    [Fact]
     public async Task Use_and_remove()
     {
         _home.AddAccounts("a", "b");

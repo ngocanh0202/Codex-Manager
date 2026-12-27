@@ -52,6 +52,7 @@ public sealed class QuotaTextTests
              "acc2 không dùng được model gpt-x, nên phiên này chuyển sang gpt-y.",
              "Các cửa sổ Codex khác vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng."] },
         { new RunnerNotice.AllExhausted("acc3", Now.AddHours(5.67)), ["Mọi tài khoản đều hết quota. acc3 hồi sớm nhất lúc 15:40."] },
+        { new RunnerNotice.AllExhausted("acc3", Now.AddHours(5.67), true), ["Chưa có tài khoản nào dùng được ngay. acc3 hồi lúc 15:40. Các tài khoản khác chưa đọc được quota hoặc cần đăng nhập lại."] },
         { new RunnerNotice.AllExhausted(null, null), ["Không còn tài khoản nào dùng được. Hãy làm mới quota hoặc đăng nhập lại."] },
         { new RunnerNotice.Failed("lỗi x"), ["lỗi x"] },
     };

@@ -41,6 +41,7 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
             };
         }
         catch (CxmException problem) { return Print(error, problem.Message, 1); }
+        catch (Exception problem) when (problem is IOException or UnauthorizedAccessException) { return Print(error, QuotaText.FileProblem, 1); }
         catch (Win32Exception) { return Print(error, "Không mở được Codex. Hãy thử cài lại Codex.", 1); }
     }
 
@@ -89,6 +90,7 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
     private async Task<int> AddAsync(string name, bool useCurrent, CancellationToken ct)
     {
         if (!AcceptRisk()) return 1;
+        await services.Locator.RequireAsync(ct);
         if (!useCurrent) error.WriteLine("Hãy đăng nhập ở trang OpenAI vừa mở trong trình duyệt.");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ConsoleCancelEventHandler onCancel = (_, args) => { args.Cancel = true; stop.Cancel(); };
@@ -147,7 +149,19 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
     {
         if (!AcceptRisk()) return 1;
         await services.Manager.InitializeAsync(ct);
-        services.Runner.Notice += notice => { foreach (var line in QuotaText.Notice(notice, DateTimeOffset.Now)) error.WriteLine("[cxm] " + line); };
-        return await services.Runner.RunAsync(workingDirectory, args, ct);
+        var missed = new List<string>();
+        services.Runner.Notice += notice =>
+        {
+            var lines = QuotaText.Notice(notice, DateTimeOffset.Now);
+            missed.AddRange(lines);
+            if (!services.Runner.CodexOpen) foreach (var line in lines) error.WriteLine("[cxm] " + line);
+            else if (!Console.IsOutputRedirected) Console.Title = "[cxm] " + lines.FirstOrDefault(); // writing would damage Codex's screen
+        };
+        try { return await services.Runner.RunAsync(workingDirectory, args, ct); }
+        finally
+        {
+            if (missed.Count > 0) error.WriteLine("[cxm] Trong phiên vừa rồi:");
+            foreach (var line in missed) error.WriteLine("  " + line);
+        }
     }
 }

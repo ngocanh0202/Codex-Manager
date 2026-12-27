@@ -125,6 +125,32 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_without_codex_does_not_ask_to_sign_in()
+    {
+        var services = CxmServices.Create(_home.Paths, new Cxm.Core.Codex.CodexLocator(Path.Combine(_home.Root, "none.exe"), ""), () => new ConsoleHost());
+        Assert.Equal(1, await new CliApp(services, new StringReader(""), _out, _error, _home.Root).RunAsync(["add", "u1"], default));
+        Assert.Contains("Không tìm thấy Codex", _error.ToString());
+        Assert.DoesNotContain("trình duyệt", _error.ToString());
+    }
+
+    [Fact]
+    public async Task Notices_wait_until_codex_has_left_the_screen()
+    {
+        _home.AddAccounts("a", "b");
+        var full = Fake.Quota("plus-exhausted");
+        var good = Fake.Quota("plus-available");
+        _fake.Script(new { quotas = new { a = good, b = full }, limited = new[] { "a" }, turnLengthMs = 900, closesAfterMs = 5000 });
+        var run = Run("");
+        while (Starts().Count == 0) await Task.Delay(20);
+        _fake.Script(new { quotas = new { a = full, b = full } });
+        while (!_fake.Log().Any(entry => entry.Event == "turn-done")) await Task.Delay(20);
+        await Task.Delay(3000);
+        Assert.Equal("", _error.ToString());
+        await run;
+        Assert.Contains("Mọi tài khoản đều hết quota", _error.ToString());
+    }
+
+    [Fact]
     public async Task Auto_switch_resumes_in_same_console()
     {
         _home.AddAccounts("a", "b");

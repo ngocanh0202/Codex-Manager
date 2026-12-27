@@ -52,6 +52,7 @@
         }
         catch (OperationCanceledException) { }
         catch (CxmException error) { _error = error.Message; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _error = QuotaText.FileProblem; }
         finally { _login = null; }
     }
 

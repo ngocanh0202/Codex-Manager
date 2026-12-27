@@ -93,6 +93,10 @@ int Interactive()
     var file = Directory.GetFiles(directory, $"*{id}.jsonl").FirstOrDefault() ?? Path.Combine(directory, $"rollout-{DateTime.Now:yyyy-MM-ddTHH-mm-ss}-{id}.jsonl");
     if (resumed is null) Append(file, new JsonObject { ["type"] = "session_meta", ["payload"] = new JsonObject { ["id"] = id, ["cwd"] = Environment.CurrentDirectory, ["originator"] = "codex-tui", ["thread_source"] = "user" } });
 
+    // The real Codex keeps the file of every conversation open.
+    var open = new List<FileStream>();
+    if (script["keepsFilesOpen"]?.GetValue<bool>() == true) open.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+
     var turn = Guid.NewGuid().ToString();
     var modelAt = Array.IndexOf(args, "-m");
     var model = modelAt >= 0 ? args[modelAt + 1] : script["sessionModel"]?.GetValue<string>() ?? "model-a";
@@ -107,9 +111,22 @@ int Interactive()
         ["error"] = limited ? new JsonObject { ["message"] = "limit", ["codex_error_info"] = "usage_limit_exceeded" } : null,
     });
     Log("turn-done");
+    if (resumed is null && script["startsNew"]?.GetValue<bool>() == true)
+    {
+        // The user types /new and works on until the quota runs out.
+        id = Guid.NewGuid().ToString();
+        file = Path.Combine(directory, $"rollout-{DateTime.Now:yyyy-MM-ddTHH-mm-ss}-{id}.jsonl");
+        Append(file, new JsonObject { ["type"] = "session_meta", ["payload"] = new JsonObject { ["id"] = id, ["cwd"] = Environment.CurrentDirectory, ["originator"] = "codex-tui", ["thread_source"] = "user" } });
+        open.Add(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        Event(new() { ["type"] = "task_started", ["turn_id"] = "2" });
+        Thread.Sleep(1500);
+        Event(new() { ["type"] = "task_complete", ["turn_id"] = "2", ["error"] = new JsonObject { ["message"] = "limit", ["codex_error_info"] = "usage_limit_exceeded" } });
+        Log("new-done");
+    }
     Console.WriteLine($"ready {user}");
     if (!limited && script["exitCode"]?.GetValue<int>() is { } exitCode) return exitCode;
-    Thread.Sleep(Timeout.Infinite);
+    Thread.Sleep(script["closesAfterMs"]?.GetValue<int>() ?? Timeout.Infinite);
+    GC.KeepAlive(open);
     return 0;
 
     void Event(JsonObject payload) => Append(file, new JsonObject { ["type"] = "event_msg", ["payload"] = payload });

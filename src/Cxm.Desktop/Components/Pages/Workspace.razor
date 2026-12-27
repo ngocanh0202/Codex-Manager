@@ -113,15 +113,16 @@
             _notice = new RunnerNotice.Failed("Không tìm thấy thư mục dự án này nữa.");
             return;
         }
-        Remember(_project!);
         (_running, _notice, _ended) = (true, null, null);
         try
         {
+            Remember(_project!);
             await Task.Run(() => Services.Runner.RunAsync(_project!, arguments, _closing.Token));
             _ended = "Phiên Codex đã đóng.";
         }
         catch (OperationCanceledException) { }
         catch (CxmException error) { _notice = new RunnerNotice.Failed(error.Message); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _notice = new RunnerNotice.Failed(QuotaText.FileProblem); }
         catch (System.ComponentModel.Win32Exception) { _notice = new RunnerNotice.Failed("Không mở được Codex. Hãy thử cài lại Codex."); }
         finally { _running = false; }
     }

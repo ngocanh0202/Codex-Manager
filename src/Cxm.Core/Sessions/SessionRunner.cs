@@ -12,7 +12,9 @@ public abstract record RunnerNotice
     /// <param name="NewModel">Null when the session keeps its model.</param>
     /// <param name="OtherCodexCount">Codex processes elsewhere that keep the old account until restarted.</param>
     public sealed record Switched(string? From, string To, string? ReplacedModel, string? NewModel, int OtherCodexCount) : RunnerNotice;
-    public sealed record AllExhausted(string? Account, DateTimeOffset? At) : RunnerNotice;
+    /// <param name="SomeUnknown">Some accounts could not be checked, so "all" would not be certain.</param>
+    public sealed record AllExhausted(string? Account, DateTimeOffset? At, bool SomeUnknown = false) : RunnerNotice;
+    public sealed record ModelReplaced(string Account, string OldModel, string NewModel) : RunnerNotice;
     public sealed record Blocked(SwitchResult Reason) : RunnerNotice;
     public sealed record ManualResumeNeeded(string? SessionId) : RunnerNotice;
     public sealed record Failed(string Message) : RunnerNotice;
@@ -35,6 +37,7 @@ public sealed class SessionRunner
     private readonly Func<ICodexHost> _createHost;
     private readonly TimeSpan? _watchInterval;
     private int _running;
+    private bool _open;
     private volatile ChannelWriter<Request>? _requests;
 
     internal SessionRunner(CxmPaths paths, StateStore state, CodexLocator locator, IQuotaService quota, AccountSelector selector,
@@ -52,28 +55,40 @@ public sealed class SessionRunner
 
     internal event Action<string, QuotaSnapshot>? QuotaRead;
 
+    /// <summary>True while Codex itself is on the screen; false while it is being reopened.</summary>
+    public bool CodexOpen { get => Volatile.Read(ref _open); private set => Volatile.Write(ref _open, value); }
+
     public bool IsRunning => Volatile.Read(ref _running) == 1;
 
     /// <summary>Runs until the user leaves Codex; returns its exit code.</summary>
     public async Task<int> RunAsync(string projectDirectory, IReadOnlyList<string> arguments, CancellationToken ct)
     {
         if (Interlocked.Exchange(ref _running, 1) == 1) throw new CxmException("Đang có một phiên Codex mở trong cửa sổ này.");
+        // From here on switches go through this session, so the login cannot change between reading it and starting Codex.
+        var requests = Channel.CreateUnbounded<Request>();
+        _requests = requests.Writer;
         try
         {
             await PrepareAccountAsync(ct).ConfigureAwait(false);
             // The daemon keeps the account it started with, so our sessions never use it.
             IReadOnlyList<string> next = [.. arguments.Where(argument => argument != "--no-daemon")];
             if (ResumeArguments.IsInteractive(next) && !ResumeArguments.ChoosesModel(next)
-                && _switcher.CurrentAccount() is { } first && ChosenModel(first) is { } model) next = ResumeArguments.WithModel(next, model);
+                && _switcher.CurrentAccount() is { } first && await StartModelAsync(first, ct).ConfigureAwait(false) is { } model) next = ResumeArguments.WithModel(next, model);
             var lastModels = new Dictionary<string, string>(); // what each account used in this session
             while (true)
             {
-                var (exitCode, reopen) = await RunOnceAsync(projectDirectory, next, lastModels, ct).ConfigureAwait(false);
+                var (exitCode, reopen) = await RunOnceAsync(projectDirectory, next, lastModels, requests, ct).ConfigureAwait(false);
                 if (reopen is null) return exitCode;
                 next = reopen;
             }
         }
-        finally { Volatile.Write(ref _running, 0); }
+        finally
+        {
+            _requests = null;
+            requests.Writer.TryComplete();
+            while (requests.Reader.TryRead(out var left)) left.Answer?.TrySetCanceled(CancellationToken.None);
+            Volatile.Write(ref _running, 0);
+        }
     }
 
     /// <summary>Switches now. If Codex is open here it is closed and its session reopened with the new account.</summary>
@@ -81,7 +96,10 @@ public sealed class SessionRunner
     {
         var answer = new TaskCompletionSource<SwitchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (_requests is { } requests && requests.TryWrite(new Request(account, answer)))
-            return await answer.Task.WaitAsync(ct).ConfigureAwait(false);
+        {
+            try { return await answer.Task.WaitAsync(ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* the session ended first */ }
+        }
         return await _switcher.SwitchAsync(account, ct).ConfigureAwait(false);
     }
 
@@ -91,7 +109,7 @@ public sealed class SessionRunner
         // The user may have logged in outside this tool since the last session.
         if (!await _switcher.RecoverAsync(ct).ConfigureAwait(false))
         {
-            Notice?.Invoke(new RunnerNotice.Blocked(SwitchResult.UnsavedLogin));
+            Notice?.Invoke(new RunnerNotice.Blocked(_switcher.UnknownLogin()));
             return;
         }
         var state = _state.Load();
@@ -99,7 +117,7 @@ public sealed class SessionRunner
         var selection = await _selector.NextAsync(state.ActiveAccount, ct).ConfigureAwait(false);
         if (selection.Account is null)
         {
-            Notice?.Invoke(new RunnerNotice.AllExhausted(selection.EarliestAccount, selection.EarliestAt));
+            Notice?.Invoke(new RunnerNotice.AllExhausted(selection.EarliestAccount, selection.EarliestAt, selection.SomeUnknown));
             return;
         }
         var result = await _switcher.SwitchAsync(selection.Account, ct).ConfigureAwait(false);
@@ -109,27 +127,17 @@ public sealed class SessionRunner
     }
 
     private async Task<(int ExitCode, IReadOnlyList<string>? Reopen)> RunOnceAsync(string project, IReadOnlyList<string> arguments,
-        Dictionary<string, string> lastModels, CancellationToken ct)
-    {
-        var codex = await _locator.RequireAsync(ct).ConfigureAwait(false);
-        var requests = Channel.CreateUnbounded<Request>();
-        // From here on switches go through this loop, so the login cannot change between reading it and starting Codex.
-        _requests = requests.Writer;
-        try { return await RunOnceAsync(codex.Executable, project, arguments, lastModels, requests, ct).ConfigureAwait(false); }
-        finally
-        {
-            _requests = null;
-            requests.Writer.TryComplete();
-            while (requests.Reader.TryRead(out var left)) left.Answer?.TrySetCanceled(CancellationToken.None);
-        }
-    }
-
-    private async Task<(int ExitCode, IReadOnlyList<string>? Reopen)> RunOnceAsync(string executable, string project, IReadOnlyList<string> arguments,
         Dictionary<string, string> lastModels, Channel<Request> requests, CancellationToken ct)
     {
+        var codex = await _locator.RequireAsync(ct).ConfigureAwait(false);
+        // Clicks made during the last switch still count; what the previous Codex reported does not.
+        for (var count = requests.Reader.Count; count > 0 && requests.Reader.TryRead(out var waiting); count--)
+            if (waiting.Answer is not null) requests.Writer.TryWrite(waiting);
+        ICodexHost? started = null;
         var account = _switcher.CurrentAccount();
         var limitSeen = false;
-        await using var watcher = new SessionWatcher(_paths.CodexSessions, SessionDirectory(project, arguments), KnownSession(arguments), _watchInterval, PicksSession(arguments));
+        await using var watcher = new SessionWatcher(_paths.CodexSessions, SessionDirectory(project, arguments), KnownSession(arguments), _watchInterval, PicksSession(arguments),
+            file => started?.ProcessId is { } id ? FileOwner.IsHeldBy(file, id) : null);
         watcher.LimitSuspected += () => limitSeen = true;
         watcher.TurnEnded += () => // same thread as LimitSuspected, which comes first
         {
@@ -141,7 +149,9 @@ public sealed class SessionRunner
         await using var host = _createHost();
         if (HostChanged is { } changed)
             foreach (var handler in changed.GetInvocationList().Cast<Func<ICodexHost, Task>>()) await handler(host).ConfigureAwait(false);
-        await host.StartAsync(new CodexLaunch(executable, ResumeArguments.IsInteractive(arguments) ? InsertNoDaemon(arguments) : arguments, project, HomeVariable()), ct).ConfigureAwait(false);
+        await host.StartAsync(new CodexLaunch(codex.Executable, ResumeArguments.IsInteractive(arguments) ? InsertNoDaemon(arguments) : arguments, project, HomeVariable()), ct).ConfigureAwait(false);
+        started = host;
+        CodexOpen = true;
         var exit = host.WaitForExitAsync(CancellationToken.None);
         Request? request = null;
         try
@@ -159,6 +169,7 @@ public sealed class SessionRunner
                     if (plan is null || (exit.IsCompleted && request.Answer is null)) continue;
                     var others = _processes.CountOthers(host.ProcessId);
                     await host.StopAsync(ct).ConfigureAwait(false);
+                    CodexOpen = false;
                     return (0, await ApplyAsync(plan, request, account, others).ConfigureAwait(false));
                 }
                 catch (CxmException error)
@@ -168,7 +179,11 @@ public sealed class SessionRunner
                 }
             }
         }
-        finally { request?.Answer?.TrySetCanceled(CancellationToken.None); }
+        finally
+        {
+            CodexOpen = false;
+            request?.Answer?.TrySetCanceled(CancellationToken.None);
+        }
     }
 
     /// <summary>Checks everything that could go wrong while Codex is still open. Null means: leave it running.</summary>
@@ -178,7 +193,7 @@ public sealed class SessionRunner
         var target = request.Target ?? await ChooseAsync(account, ct).ConfigureAwait(false);
         if (target is null) return null;
         var check = await _switcher.CheckAsync(target, ct).ConfigureAwait(false);
-        if (check is SwitchResult.UnsavedLogin or SwitchResult.NeedsLogin || (check == SwitchResult.AlreadyActive && target == account))
+        if (check is SwitchResult.UnsavedLogin or SwitchResult.UnsupportedLogin or SwitchResult.NeedsLogin || (check == SwitchResult.AlreadyActive && target == account))
         {
             if (request.Answer is null) Notice?.Invoke(new RunnerNotice.Blocked(check));
             request.Answer?.TrySetResult(check);
@@ -204,6 +219,15 @@ public sealed class SessionRunner
             : new Plan(target, ResumeArguments.WithModel(resume, wanted), resume, null, wanted == current ? null : wanted);
     }
 
+    /// <summary>The model to open a session with, or null for Codex's own setting.</summary>
+    private async Task<string?> StartModelAsync(string account, CancellationToken ct)
+    {
+        if (ChosenModel(account) is not { } chosen) return null;
+        if (await _quota.ReadModelsAsync(account, ct).ConfigureAwait(false) is not { Count: > 0 } models || models.Contains(chosen)) return chosen;
+        Notice?.Invoke(new RunnerNotice.ModelReplaced(account, chosen, models[0]));
+        return models[0];
+    }
+
     private string? ChosenModel(string account) => _state.Load().Models?.GetValueOrDefault(account);
 
     private async Task<string?> ChooseAsync(string? account, CancellationToken ct)
@@ -213,7 +237,7 @@ public sealed class SessionRunner
         if (_state.Load().ActiveAccount is { } active && active != account
             && (await ReadQuotaAsync(active, ct).ConfigureAwait(false)).Status == QuotaStatus.Available) return active;
         var selection = await _selector.NextAsync(account, ct).ConfigureAwait(false);
-        if (selection.Account is null) Notice?.Invoke(new RunnerNotice.AllExhausted(selection.EarliestAccount, selection.EarliestAt));
+        if (selection.Account is null) Notice?.Invoke(new RunnerNotice.AllExhausted(selection.EarliestAccount, selection.EarliestAt, selection.SomeUnknown));
         return selection.Account;
     }
 
