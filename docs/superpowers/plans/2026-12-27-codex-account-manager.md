@@ -592,10 +592,11 @@ Lần mở đầu tiên, thêm tài khoản, mở phiên, chuyển tay khi đang
 
 - [ ] **Step 4: Commit** `feat: complete desktop app`
 
-### Task 12: Bộ cài
+### Task 12: Bộ cài và CI/CD
 
 **Files:**
 - Create: `installer/CodexManager.iss`, `installer/build.ps1`, `README.md`
+- Create: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `global.json`
 
 - [ ] **Step 1: Viết `build.ps1`**
 
@@ -617,7 +618,19 @@ Sau đó gọi `ISCC.exe`. Kết quả: `artifacts/CodexManager-Setup-0.1.0-x64.
 
 Máy sạch chưa có .NET và Codex: cài không cần quyền quản trị, app mở được và hiện hướng dẫn cài Codex, gỡ sạch. Ghi kết quả vào README cùng cách xử lý cảnh báo SmartScreen.
 
-- [ ] **Step 4: Commit** `build: add per-user installer`
+- [ ] **Step 4: Viết CI** (`ci.yml`)
+
+Chạy khi push lên `main` và khi có pull request, trên `windows-latest`: cài .NET theo `global.json`, cài workload `maui-windows`, build Release, chạy `dotnet test`. Quyền chỉ `contents: read`. CI không dùng tài khoản Codex thật.
+
+- [ ] **Step 5: Viết CD** (`release.yml`)
+
+Chạy khi push tag `v*.*.*`. Phiên bản lấy từ tag và truyền vào `build.ps1 -Version`; tag sai dạng thì dừng. Chạy test, tạo bộ cài, tạo `SHA256SUMS.txt`, rồi đăng cả hai lên GitHub Release bằng `gh release create --generate-notes`. Tag có hậu tố như `v0.1.0-beta.1` thì đánh dấu prerelease. Chỉ job đăng bản phát hành có `contents: write`. Action bên ngoài ghim theo commit SHA. Có chỗ sẵn cho bước ký số, chưa bật.
+
+- [ ] **Step 6: Commit** `build: add per-user installer and release pipeline`
+
+- [ ] **Step 7: Thử trên GitHub** (cần người dùng đồng ý push)
+
+Push nhánh, CI phải xanh. Push tag `v0.1.0-beta.1`, tải bộ cài từ Release, so SHA256 và cài thử.
 
 ### Task 13: Bản web và lệnh `cxm`
 
