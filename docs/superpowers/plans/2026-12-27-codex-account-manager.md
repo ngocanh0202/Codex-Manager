@@ -354,8 +354,8 @@ public sealed class AccountSelector(StateStore state, IQuotaService quota)
 {   // bắt đầu sau `current`, quay vòng, không xét lại `current`
     Task<Selection> NextAsync(string? current, CancellationToken ct);
 }
-public interface ICodexProcesses { IReadOnlyList<int> FindBlocking(int? ownRootPid); }
-public enum SwitchResult { Switched, AlreadyActive, BlockedByCodex, UnsavedLogin, NeedsLogin }
+public interface ICodexProcesses { int CountOthers(int? ownRootPid); }   // chỉ để báo, không chặn
+public enum SwitchResult { Switched, AlreadyActive, UnsavedLogin, NeedsLogin }
 public sealed class AccountSwitcher
 {
     Task<SwitchResult> SwitchAsync(string target, CancellationToken ct);
@@ -372,7 +372,7 @@ All_exhausted_returns_earliest_reset()
 Switch_saves_refreshed_token_of_old_account()
 Switch_changes_only_auth_json_in_codex_home()
 Manual_login_outside_tool_returns_UnsavedLogin_and_changes_nothing()
-Other_codex_process_returns_BlockedByCodex_and_changes_nothing()
+Late_token_refresh_by_old_codex_process_is_reconciled()   // file quay về A sau khi chuyển sang B; không mất token nào
 Quota_refresh_during_switch_keeps_newest_token()      // FakeCodex đổi token trong lúc đọc
 Crash_after_each_step_then_Recover_loses_no_login()   // chèn lỗi sau từng bước 3, 4, 5 của spec
 Missing_codex_auth_restores_from_active_account()
@@ -380,7 +380,7 @@ Missing_codex_auth_restores_from_active_account()
 
 - [ ] **Step 2: Viết phần thực thi**
 
-Thứ tự khóa cố định: `switch`, rồi hai khóa tài khoản theo thứ tự chữ cái. `FindBlocking` theo bảng quyết định ở Task 1; bỏ qua cây tiến trình của tool. `Recover` tin vào danh tính trong `~/.codex/auth.json`, không tin `state.json`.
+Thứ tự khóa cố định: `switch`, rồi hai khóa tài khoản theo thứ tự chữ cái. Tiến trình Codex khác không chặn (kết quả Task 1); `CountOthers` bỏ qua cây tiến trình của tool. `Recover` tin vào danh tính trong `~/.codex/auth.json`, không tin `state.json`.
 
 - [ ] **Step 3: Chạy `dotnet test --filter Switching`:** PASS
 - [ ] **Step 4: Commit** `feat: select and switch accounts safely`
@@ -401,6 +401,7 @@ public sealed class SessionWatcher : IAsyncDisposable
         DateTimeOffset startedAt, string? knownSessionId);
     public string? SessionId { get; }       // null khi chưa biết hoặc có nhiều ứng viên
     public bool TurnRunning { get; }
+    public string? Model { get; }           // model của lượt gần nhất
     public event Action? LimitSuspected;
     public event Action? TurnEnded;
     public Task StartAsync(CancellationToken ct);
@@ -444,14 +445,14 @@ Kiểm tra file mỗi 500 ms, mở bằng `FileShare.ReadWrite | FileShare.Delet
 | `-m gpt-x "sửa lỗi"` | `id1` | `resume id1 -m gpt-x` |
 | `-s read-only --search` | `id1` | `resume id1 -s read-only --search` |
 | `resume id0 -p work` | `id1` | `resume id1 -p work` |
-| (trống) | null | `resume` |
+| (trống) | null | null |
 | `--co-moi-la x` | `id1` | null |
 
 Thêm test ConPTY: FakeCodex mở ở `<tạm>\Dự án\web bán hàng` nhận đúng thư mục và đúng tham số `câu có "ngoặc" và \`.
 
 - [ ] **Step 2: Viết phần thực thi**
 
-Danh sách tùy chọn lấy từ `codex resume --help` của 0.180.0, tách loại có giá trị và không giá trị. Bỏ `--last`, `--all`, `-i/--image` vì chúng chỉ thuộc lần mở đầu. Thêm `--no-daemon` nếu Task 1 quyết định vậy. Gặp tùy chọn lạ thì trả null, để không âm thầm bỏ một thiết lập an toàn như sandbox.
+Danh sách tùy chọn lấy từ `codex resume --help` của 0.180.0, tách loại có giá trị và không giá trị. Bỏ `--last`, `--all`, `-i/--image` vì chúng chỉ thuộc lần mở đầu. Mọi lần mở Codex tương tác đều có `--no-daemon`, do `SessionRunner` thêm vào; `ResumeArguments` bỏ bản trùng. Gặp tùy chọn lạ thì trả null, để không âm thầm bỏ một thiết lập an toàn như sandbox.
 
 - [ ] **Step 3: Chạy `dotnet test --filter "ResumeArguments|ConPty"`:** PASS
 - [ ] **Step 4: Commit** `feat: build safe resume arguments`
@@ -469,7 +470,7 @@ Danh sách tùy chọn lấy từ `codex resume --help` của 0.180.0, tách lo�
 ```csharp
 public abstract record RunnerNotice
 {
-    public sealed record Switched(string From, string To) : RunnerNotice;
+    public sealed record Switched(string From, string To, string? ReplacedModel, string? NewModel, int OtherCodexCount) : RunnerNotice;
     public sealed record AllExhausted(string? Account, DateTimeOffset? At) : RunnerNotice;
     public sealed record Blocked(SwitchResult Reason) : RunnerNotice;
     public sealed record ManualResumeNeeded(string? SessionId) : RunnerNotice;
@@ -501,6 +502,10 @@ public sealed class AccountManager
 ```csharp
 Exhausted_account_switches_and_resumes_same_session()   // nhật ký: a rồi b, "resume <id>", không có prompt
 Waits_for_turn_to_end_before_stopping()
+Unsupported_model_is_replaced_by_default_of_new_account_and_reported()
+Supported_model_is_kept()
+Interactive_codex_always_gets_no_daemon()
+Unknown_session_id_does_not_switch()
 Suspected_but_not_confirmed_does_not_switch()
 Unknown_quota_does_not_switch()
 All_exhausted_keeps_codex_open_and_notifies_once()      // không vòng lặp
@@ -514,7 +519,7 @@ Refresh_runs_at_most_one_read_per_account()
 
 - [ ] **Step 2: Viết phần thực thi**
 
-Kiểm tra mọi điều kiện chặn **trước khi** đóng Codex, rồi kiểm tra lại sau khi đóng. Nếu lần kiểm tra sau thất bại, mở lại đúng phiên bằng tài khoản cũ. Nếu lượt không kết thúc, không tự đóng; giao diện hiện nút **Chuyển ngay**. `RefreshAsync` đọc tối đa 3 tài khoản cùng lúc.
+Kiểm tra mọi điều kiện chặn **trước khi** đóng Codex, rồi kiểm tra lại sau khi đóng. Nếu lần kiểm tra sau thất bại, mở lại đúng phiên bằng tài khoản cũ. Model của phiên là `turn_context.payload.model` cuối cùng (`SessionWatcher.Model`); so với `model/list` của tài khoản mới, đọc qua `AppServerClient`. Nếu lượt không kết thúc, không tự đóng; giao diện hiện nút **Chuyển ngay**. `RefreshAsync` đọc tối đa 3 tài khoản cùng lúc.
 
 - [ ] **Step 3: Chạy toàn bộ `dotnet test`:** PASS
 - [ ] **Step 4: Commit** `feat: switch accounts automatically on quota exhaustion`
@@ -571,7 +576,8 @@ Existing_login_offers_to_save_it()
 Notice_texts:
   "Đã chuyển từ acc1 sang acc2. Nếu câu lệnh vừa rồi chưa xong, hãy gửi lại."
   "Mọi tài khoản đều hết quota. acc3 hồi sớm nhất lúc 15:40."
-  "Chưa chuyển được vì còn cửa sổ Codex khác đang chạy. Hãy đóng cửa sổ đó rồi thử lại."
+  "acc2 không dùng được model gpt-x, nên phiên này chuyển sang gpt-y."
+  "Các cửa sổ Codex khác vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng."
 ```
 
 Cảnh báo rủi ro: "Điều khoản của OpenAI cấm lách giới hạn sử dụng. Luân phiên nhiều tài khoản để có thêm quota có thể khiến các tài khoản này bị khóa. Bạn tự chịu trách nhiệm khi dùng tính năng này."
