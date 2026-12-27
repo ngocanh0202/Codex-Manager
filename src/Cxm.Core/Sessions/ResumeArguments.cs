@@ -50,11 +50,37 @@ public static class ResumeArguments
         return result;
     }
 
+    /// <summary>The model named by -m, if any.</summary>
+    public static string? Model(IReadOnlyList<string> arguments)
+    {
+        for (var i = 0; i < arguments.Count && arguments[i] != "--"; i++)
+        {
+            if (arguments[i] is "-m" or "--model") return i + 1 < arguments.Count ? arguments[i + 1] : null;
+            if (arguments[i].StartsWith("--model=", StringComparison.Ordinal)) return arguments[i]["--model=".Length..];
+        }
+        return null;
+    }
+
+    /// <summary>True when the user already decided the model, directly or through a profile or provider.</summary>
+    public static bool ChoosesModel(IReadOnlyList<string> arguments)
+    {
+        if (Model(arguments) is not null) return true;
+        for (var i = 0; i < arguments.Count && arguments[i] != "--"; i++)
+        {
+            if (arguments[i] is "--oss" or "-p" or "--profile" || arguments[i].StartsWith("--profile=", StringComparison.Ordinal)) return true;
+            var setting = arguments[i] is "-c" or "--config" ? arguments.ElementAtOrDefault(i + 1)
+                : arguments[i].StartsWith("--config=", StringComparison.Ordinal) ? arguments[i]["--config=".Length..] : null;
+            if (setting?.Split('=')[0].Trim() is "model" or "model_provider") return true;
+        }
+        return false;
+    }
+
     public static IReadOnlyList<string> WithModel(IReadOnlyList<string> arguments, string model)
     {
         var result = new List<string>();
         for (var i = 0; i < arguments.Count; i++)
         {
+            if (arguments[i] == "--") return [.. result, "-m", model, .. arguments.Skip(i)]; // the rest is the prompt
             if (arguments[i] is "-m" or "--model") { i++; continue; }
             if (!arguments[i].StartsWith("--model=", StringComparison.Ordinal)) result.Add(arguments[i]);
         }

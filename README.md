@@ -24,7 +24,8 @@ Get-FileHash .\CodexManager-Setup-0.1.0-x64.exe
 
 - App đọc quota từ chính Codex trên máy, và chỉ chuyển khi Codex báo đã hết quota.
 - Sau khi chuyển, cuộc trò chuyện được mở lại. App **không tự gửi lại** câu lệnh bị dừng; bạn gửi lại khi muốn.
-- Nếu tài khoản mới không có model đang dùng, app mở bằng model mặc định của tài khoản đó và báo cho bạn.
+- Mỗi tài khoản có thể có model riêng: bấm **Đổi model** ở tài khoản đó. App dùng model này mỗi khi mở phiên hoặc chuyển sang tài khoản đó.
+- Nếu tài khoản mới không có model đang dùng, app mở bằng model mặc định của tài khoản đó và báo cho bạn. Khi quay lại tài khoản cũ, phiên dùng lại model trước đó.
 - Nếu bạn dùng `/new` trong Codex, hoặc mở thêm một Codex khác ở cùng thư mục, app không chắc phải mở lại cuộc trò chuyện nào. Khi đó app báo hết quota để bạn tự chuyển, không tự chuyển.
 - Khi mọi tài khoản đều hết quota, app cho biết tài khoản nào hồi sớm nhất.
 - Các cửa sổ Codex mở ngoài app vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng.
@@ -44,6 +45,8 @@ cxm add <tên>             Thêm tài khoản, đăng nhập trên trình duyệ
 cxm add <tên> --current   Lưu tài khoản Codex đang đăng nhập
 cxm list                  Xem tài khoản và quota
 cxm use <tên>             Chuyển tài khoản
+cxm model <tên>           Xem các model của tài khoản
+cxm model <tên> <model>   Luôn dùng model này cho tài khoản (--default để bỏ chọn)
 cxm remove <tên>          Xóa tài khoản khỏi Codex Manager
 cxm web                   Mở trang quản lý trên trình duyệt
 cxm [tham số của codex]   Mở Codex, tự chuyển tài khoản khi hết quota

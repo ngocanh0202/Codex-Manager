@@ -82,6 +82,22 @@ public sealed class AccountManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Model_is_saved_per_account_and_forgotten_with_it()
+    {
+        _home.AddAccounts("a", "b");
+        _fake.Script(new { models = new { b = new[] { "small", "tiny" } } });
+        Assert.Equal(["small", "tiny"], await _manager.ReadModelsAsync("b", default));
+        await Assert.ThrowsAsync<CxmException>(() => _manager.SetModelAsync("b", "sai", default));
+        await _manager.SetModelAsync("b", "tiny", default);
+        Assert.Equal([null, "tiny"], _manager.Accounts.Select(account => account.Model));
+        await _manager.SetModelAsync("b", null, default);
+        Assert.Null(_manager.Accounts[1].Model);
+        await _manager.SetModelAsync("b", "tiny", default);
+        await _manager.RemoveAsync("b", default);
+        Assert.Empty(_home.State.Load().Models!);
+    }
+
+    [Fact]
     public async Task Use_and_remove()
     {
         _home.AddAccounts("a", "b");

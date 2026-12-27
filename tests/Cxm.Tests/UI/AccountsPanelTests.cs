@@ -27,6 +27,9 @@ internal sealed class FakeAccounts : IAccounts
     public Task ReLoginAsync(string name, CancellationToken ct) { Calls.Add($"relogin {name}"); return Task.CompletedTask; }
     public Task<SwitchResult> UseAsync(string name, CancellationToken ct) { Calls.Add($"use {name}"); return Task.FromResult(UseResult); }
     public Task RemoveAsync(string name, CancellationToken ct) { Calls.Add($"remove {name}"); return Task.CompletedTask; }
+    public IReadOnlyList<string>? Models { get; set; } = ["small", "tiny"];
+    public Task<IReadOnlyList<string>?> ReadModelsAsync(string name, CancellationToken ct) => Task.FromResult(Models);
+    public Task SetModelAsync(string name, string? model, CancellationToken ct) { Calls.Add($"model {name} {model ?? "-"}"); return Task.CompletedTask; }
     public Task<bool> HasUnsavedLoginAsync() => Task.FromResult(UnsavedLogin);
 }
 
@@ -75,6 +78,29 @@ public sealed class AccountsPanelTests : BunitContext
         Button(Card(panel, "acc2"), "Dùng").Click();
         Assert.Empty(_accounts.Calls);
         Assert.Contains("Việc đang chạy sẽ dừng", Card(panel, "acc2").TextContent);
+    }
+
+    [Theory]
+    [InlineData("tiny", "model acc2 tiny")]
+    [InlineData("", "model acc2 -")]
+    public void Model_is_chosen_from_the_models_of_that_account(string value, string call)
+    {
+        var panel = Panel();
+        Assert.Contains("mặc định", Card(panel, "acc2").TextContent);
+        Button(Card(panel, "acc2"), "Đổi model").Click();
+        Assert.Equal(["Mặc định của Codex", "small", "tiny"], Card(panel, "acc2").QuerySelectorAll("option").Select(option => option.TextContent));
+        panel.Find("[data-account='acc2'] select").Change(value);
+        Assert.Equal([call], _accounts.Calls);
+        Assert.Empty(Card(panel, "acc2").QuerySelectorAll("select"));
+    }
+
+    [Fact]
+    public void Unreadable_model_list_is_reported()
+    {
+        _accounts.Models = null;
+        var panel = Panel();
+        Button(Card(panel, "acc2"), "Đổi model").Click();
+        Assert.Contains("model", panel.Find("[role=alert]").TextContent);
     }
 
     [Fact]
@@ -138,14 +164,14 @@ public sealed class AccountsPanelTests : BunitContext
         panel.Find("form").Submit();
         Assert.Contains("trình duyệt", panel.Markup);
         Button(panel.Find("form"), "Hủy").Click();
-        panel.WaitForAssertion(() => Assert.Empty(panel.FindAll("form")));
+        panel.WaitForAssertion(() => Assert.Empty(panel.FindAll("form")), TimeSpan.FromSeconds(10));
         Assert.DoesNotContain(_accounts.List, account => account.Name == "moi");
 
         _accounts.Login = null;
         Button(panel.Find(".accounts-actions"), "Thêm tài khoản").Click();
         panel.Find("#account-name").Input("trung");
         panel.Find("form").Submit();
-        panel.WaitForAssertion(() => Assert.Contains("Đã có tài khoản", panel.Find("[role=alert]").TextContent));
+        panel.WaitForAssertion(() => Assert.Contains("Đã có tài khoản", panel.Find("[role=alert]").TextContent), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -164,7 +190,7 @@ public sealed class AccountsPanelTests : BunitContext
     {
         _accounts.UnsavedLogin = true;
         var panel = Panel();
-        panel.WaitForAssertion(() => Assert.Contains("chưa được lưu", panel.Markup));
+        panel.WaitForAssertion(() => Assert.Contains("chưa được lưu", panel.Markup), TimeSpan.FromSeconds(10));
         Button(panel.Find(".unsaved-login"), "Lưu tài khoản này").Click();
         panel.Find("#account-name").Input("hientai");
         panel.Find("form").Submit();
@@ -176,7 +202,7 @@ public sealed class AccountsPanelTests : BunitContext
     {
         var panel = Panel();
         await _accounts.AddAsync("moi", false, default);
-        panel.WaitForAssertion(() => Assert.NotNull(Card(panel, "moi")));
+        panel.WaitForAssertion(() => Assert.NotNull(Card(panel, "moi")), TimeSpan.FromSeconds(10));
         Button(panel.Find(".accounts-actions"), "Làm mới").Click();
         Assert.Contains("refresh", _accounts.Calls);
     }

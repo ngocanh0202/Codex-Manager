@@ -42,7 +42,7 @@ public sealed partial class AccountStore(CxmPaths paths, StateStore state)
         var current = state.Load();
         if (current.ActiveAccount == name) throw new CxmException("Không thể xóa tài khoản đang dùng. Hãy chuyển sang tài khoản khác trước.");
         if (!current.Accounts.Contains(name)) throw new CxmException($"Không có tài khoản tên '{name}'.");
-        state.Update(latest => latest with { Accounts = [.. latest.Accounts.Where(account => account != name)] });
+        state.Update(latest => latest.WithModel(name, null) with { Accounts = [.. latest.Accounts.Where(account => account != name)] });
         Directory.Delete(paths.AccountHome(name), recursive: true);
     }
 

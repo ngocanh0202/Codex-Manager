@@ -13,6 +13,8 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
         cxm add <tên> --current   Lưu tài khoản Codex đang đăng nhập
         cxm list                  Xem tài khoản và quota
         cxm use <tên>             Chuyển tài khoản
+        cxm model <tên>           Xem các model của tài khoản
+        cxm model <tên> <model>   Luôn dùng model này cho tài khoản (--default để bỏ chọn)
         cxm remove <tên>          Xóa tài khoản khỏi Codex Manager
         cxm web [--no-browser]    Mở trang quản lý trên trình duyệt
         cxm [tham số của codex]   Mở Codex, tự chuyển tài khoản khi hết quota
@@ -29,10 +31,12 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
                 ["add", var name] => await AddAsync(name, false, ct),
                 ["add", var name, "--current"] => await AddAsync(name, true, ct),
                 ["use", var name] => await UseAsync(name, ct),
+                ["model", var name] => await ModelsAsync(name, ct),
+                ["model", var name, var model] => await SetModelAsync(name, model == "--default" ? null : model, ct),
                 ["remove", var name] => await RemoveAsync(name, ct),
                 ["web"] => await WebAsync(true, ct),
                 ["web", "--no-browser"] => await WebAsync(false, ct),
-                ["list" or "add" or "use" or "remove" or "web" or "help", ..] => Print(error, Help, 2),
+                ["list" or "add" or "use" or "model" or "remove" or "web" or "help", ..] => Print(error, Help, 2),
                 _ => await CodexAsync(args, ct),
             };
         }
@@ -100,6 +104,20 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
         await services.Manager.InitializeAsync(ct);
         return QuotaText.Problem(await services.Manager.UseAsync(name, ct)) is { } problem
             ? Print(error, problem, 1) : Print(output, $"Đang dùng {name}. Các cửa sổ Codex đang mở vẫn dùng tài khoản cũ cho đến khi mở lại.", 0);
+    }
+
+    private async Task<int> ModelsAsync(string name, CancellationToken ct)
+    {
+        var models = await services.Manager.ReadModelsAsync(name, ct) ?? throw new CxmException($"Không đọc được danh sách model của {name}. Hãy thử lại.");
+        var chosen = services.State.Load().Models?.GetValueOrDefault(name);
+        foreach (var model in models) output.WriteLine((model == chosen ? "* " : "  ") + model);
+        return chosen is null ? Print(output, "Đang dùng model mặc định của Codex.", 0) : 0;
+    }
+
+    private async Task<int> SetModelAsync(string name, string? model, CancellationToken ct)
+    {
+        await services.Manager.SetModelAsync(name, model, ct);
+        return Print(output, model is null ? $"{name} dùng model mặc định của Codex." : $"{name} luôn dùng model {model}.", 0);
     }
 
     private async Task<int> RemoveAsync(string name, CancellationToken ct)

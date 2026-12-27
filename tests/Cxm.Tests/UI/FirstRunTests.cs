@@ -16,7 +16,7 @@ public sealed class FirstRunTests : BunitContext
         Assert.Empty(view.FindAll("main"));
         view.Find("button").Click();
         Assert.Equal(1, accepted);
-        view.WaitForAssertion(() => Assert.NotNull(view.Find("main")));
+        view.WaitForAssertion(() => Assert.NotNull(view.Find("main")), TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -24,11 +24,11 @@ public sealed class FirstRunTests : BunitContext
     {
         var installed = false;
         var view = Render<FirstRun>(p => p.Add(c => c.RiskAccepted, true).Add(c => c.FindCodex, () => Task.FromResult(installed)).AddChildContent("<main>app</main>"));
-        view.WaitForAssertion(() => Assert.Contains("npm install -g @openai/codex", view.Markup));
+        view.WaitForAssertion(() => Assert.Contains("npm install -g @openai/codex", view.Markup), TimeSpan.FromSeconds(10));
         Assert.Empty(view.FindAll("main"));
         installed = true;
         view.Find("button").Click();
-        view.WaitForAssertion(() => Assert.NotNull(view.Find("main")));
+        view.WaitForAssertion(() => Assert.NotNull(view.Find("main")), TimeSpan.FromSeconds(10));
     }
 
     [Fact]

@@ -56,6 +56,20 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public async Task Model_can_be_listed_chosen_and_reset()
+    {
+        _home.AddAccounts("u1");
+        _fake.Script(new { models = new { u1 = new[] { "small", "tiny" } } });
+        Assert.Equal(0, await Run("", "model", "u1", "tiny"));
+        Assert.Equal("tiny", _home.State.Load().Models!["u1"]);
+        Assert.Equal(0, await Run("", "model", "u1"));
+        Assert.Contains("* tiny", _out.ToString());
+        Assert.Equal(1, await Run("", "model", "u1", "sai"));
+        Assert.Equal(0, await Run("", "model", "u1", "--default"));
+        Assert.Empty(_home.State.Load().Models!);
+    }
+
+    [Fact]
     public async Task Errors_go_to_stderr_with_exit_code_1()
     {
         Assert.Equal(1, await Run("", "use", "nobody"));

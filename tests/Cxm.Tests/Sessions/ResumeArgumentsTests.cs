@@ -30,5 +30,6 @@ public sealed class ResumeArgumentsTests
     {
         Assert.Equal(["resume", "id1", "-s", "read-only", "-m", "new"],
             ResumeArguments.WithModel(["resume", "id1", "-m", "old", "--model=older", "-s", "read-only"], "new"));
+        Assert.Equal(["-m", "new", "--", "-m là gì"], ResumeArguments.WithModel(["--", "-m là gì"], "new"));
     }
 }

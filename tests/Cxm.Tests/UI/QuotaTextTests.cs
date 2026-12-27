@@ -46,6 +46,7 @@ public sealed class QuotaTextTests
     {
         { new RunnerNotice.Switched("acc1", "acc2", null, null, 0), ["Đã chuyển từ acc1 sang acc2. Nếu câu lệnh vừa rồi chưa xong, hãy gửi lại."] },
         { new RunnerNotice.Switched(null, "acc2", null, null, 0), ["Đã chuyển sang acc2. Nếu câu lệnh vừa rồi chưa xong, hãy gửi lại."] },
+        { new RunnerNotice.Switched(null, "acc2", null, "gpt-y", 0), ["Đã chuyển sang acc2. Nếu câu lệnh vừa rồi chưa xong, hãy gửi lại.", "Phiên này dùng model gpt-y."] },
         { new RunnerNotice.Switched("acc1", "acc2", "gpt-x", "gpt-y", 3),
             ["Đã chuyển từ acc1 sang acc2. Nếu câu lệnh vừa rồi chưa xong, hãy gửi lại.",
              "acc2 không dùng được model gpt-x, nên phiên này chuyển sang gpt-y.",

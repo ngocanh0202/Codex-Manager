@@ -6,6 +6,10 @@
     {
         <p class="problem" role="alert">@_problem</p>
     }
+    @if (_info is not null)
+    {
+        <p class="hint" role="status">@_info</p>
+    }
     @if (_unsaved && _adding is null)
     {
         <div class="unsaved-login">
@@ -26,6 +30,24 @@
                 @if (account.Email is not null) { <div class="email" title="@account.Email">@account.Email</div> }
                 @if (account.Quota?.Primary is { } primary) { <QuotaBar Window="primary" /> }
                 @if (account.Quota?.Secondary is { } secondary) { <QuotaBar Window="secondary" /> }
+                <div class="model">
+                    @if (_choosing?.Name == account.Name)
+                    {
+                        <select aria-label="Model của @account.Name" value="@(account.Model ?? "")" @onchange="e => SetModelAsync(account.Name, e.Value?.ToString())">
+                            <option value="">Mặc định của Codex</option>
+                            @foreach (var model in _choosing.Value.Models)
+                            {
+                                <option value="@model">@model</option>
+                            }
+                        </select>
+                        <button @onclick="() => _choosing = null">Hủy</button>
+                    }
+                    else
+                    {
+                        <span>Model: @(account.Model ?? "mặc định")</span>
+                        <button class="link" disabled="@_busy" @onclick="() => ChooseModelAsync(account.Name)">Đổi model</button>
+                    }
+                </div>
                 @if (_asking == (account.Name, "remove"))
                 {
                     <p>Xóa @account.Name khỏi Codex Manager? Tài khoản OpenAI không bị ảnh hưởng.</p>
@@ -84,9 +106,10 @@
 
     private readonly CancellationTokenSource _closing = new();
     private (string Name, string Action) _asking;
+    private (string Name, IReadOnlyList<string> Models)? _choosing;
     private bool? _adding; // null: closed, true: save the current Codex login, false: new login
     private bool _busy, _refreshing, _unsaved;
-    private string? _problem;
+    private string? _problem, _info;
 
     protected override async Task OnInitializedAsync()
     {
@@ -109,9 +132,20 @@
 
     private Task UseAsync(string name) => RunAsync(async () => _problem = QuotaText.Problem(await Accounts.UseAsync(name, default)));
 
+    private Task ChooseModelAsync(string name) => RunAsync(async () =>
+        _choosing = (name, await Accounts.ReadModelsAsync(name, _closing.Token)
+            ?? throw new CxmException($"Không đọc được danh sách model của {name}. Hãy thử lại.")));
+
+    private Task SetModelAsync(string name, string? model) => RunAsync(async () =>
+    {
+        _choosing = null;
+        await Accounts.SetModelAsync(name, string.IsNullOrEmpty(model) ? null : model, _closing.Token);
+        if (SessionOpen()) _info = "Model mới được dùng từ lần mở phiên hoặc chuyển tài khoản tiếp theo.";
+    });
+
     private async Task RunAsync(Func<Task> action)
     {
-        (_busy, _problem, _asking) = (true, null, default);
+        (_busy, _problem, _info, _asking) = (true, null, null, default);
         try { await action(); }
         catch (OperationCanceledException) { }
         catch (CxmException error) { _problem = error.Message; }
