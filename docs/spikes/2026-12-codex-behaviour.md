@@ -28,3 +28,15 @@ Thử trong `CODEX_HOME` riêng với hai tài khoản khác nhau: A (gói plus)
 3. Tiến trình Codex khác không chặn việc chuyển. App chỉ báo rằng chúng vẫn dùng tài khoản cũ cho tới khi mở lại.
 4. Trước khi mở lại, kiểm tra tài khoản mới có model của phiên không. Nếu không, dùng model mặc định của tài khoản đó và báo rõ.
 5. Không biết mã phiên thì không tự chuyển, vì danh sách phiên sẽ không hiện phiên của tài khoản trước.
+
+## Giao diện tương tác trong app MAUI (Task 2)
+
+| Mục | Kết quả |
+|---|---|
+| Hiển thị màu, khung, chữ tiếng Việt, đường dẫn có dấu | Đạt |
+| Shift+Enter, dán nhiều dòng, gửi câu hỏi, đổi kích thước | Đạt |
+| Tắt app rồi mở lại phiên bằng tài khoản khác (`resume <id> --no-daemon`) | Đạt, lịch sử còn và trả lời đúng |
+| Tắt app thì Codex bên trong cũng tắt | Đạt |
+| Gõ bằng Unikey thật | **Chưa thử**, cần người dùng gõ tay |
+
+**Lưu ý:** `CODEX_HOME` mới sẽ hỏi cài sandbox. Chọn cài sẽ đặt lại mật khẩu hai tài khoản Windows sandbox dùng chung, làm sandbox của `CODEX_HOME` khác hỏng. Vì vậy thư mục riêng của từng tài khoản chỉ được dùng cho `login` và `app-server`, không bao giờ mở Codex tương tác ở đó.
