@@ -8,6 +8,7 @@ namespace Cxm.Desktop.Services;
 public static class SingleInstance
 {
     private static EventWaitHandle? _signal;
+    private static Mutex? _running;
 
     public static event Action? Activated;
 
@@ -22,6 +23,7 @@ public static class SingleInstance
             _signal.Set();
             return false;
         }
+        _running = new Mutex(false, "CodexManager-Running"); // AppMutex in installer/CodexManager.iss
         ThreadPool.RegisterWaitForSingleObject(_signal, (_, _) => Activated?.Invoke(), null, Timeout.Infinite, executeOnlyOnce: false);
         return true;
     }
