@@ -19,6 +19,7 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
 
     /// <summary>Null while unknown, or when more than one session could be the one we opened.</summary>
     public string? SessionId { get; private set; } = sessionId;
+    public bool SeveralSessions { get; private set; }
     public bool TurnRunning { get; private set; }
     public string? Model { get; private set; }
 
@@ -71,7 +72,7 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
         var active = _files.Values.Where(tail => IsCandidate(tail) && tail.HasGrown()).ToList();
         if (active.Count != 1)
         {
-            if (active.Count > 1) SessionId = null;
+            if (active.Count > 1) (SessionId, SeveralSessions) = (null, true);
             return;
         }
         SessionId = active[0].SessionId;

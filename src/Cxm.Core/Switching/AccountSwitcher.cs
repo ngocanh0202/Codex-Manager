@@ -33,6 +33,20 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         return SwitchResult.Switched;
     }
 
+    /// <summary>Says what SwitchAsync would do, without changing anything.</summary>
+    public Task<SwitchResult> CheckAsync(string target, CancellationToken ct) => Task.Run(() =>
+    {
+        CredentialStorage.RequireFile(paths);
+        var current = state.Load();
+        if (!current.Accounts.Contains(target)) throw new CxmException($"Không có tài khoản tên '{target}'.");
+        if (File.Exists(paths.CodexAuth))
+        {
+            if (AuthIdentity.TryRead(paths.CodexAuth) is not { } identity || accounts.FindByIdentity(identity) is not { } owner) return SwitchResult.UnsavedLogin;
+            if (owner == target) return SwitchResult.AlreadyActive;
+        }
+        return accounts.Identity(target) is null ? SwitchResult.NeedsLogin : SwitchResult.Switched;
+    }, ct);
+
     /// <summary>Repairs the state after a crash or after Codex changed its login by itself. Call once at startup.</summary>
     public async Task RecoverAsync(CancellationToken ct)
     {

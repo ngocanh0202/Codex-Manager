@@ -133,7 +133,7 @@ static void Append(string path, JsonObject line)
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete); // one writer at a time, or lines get lost
             stream.Write(Encoding.UTF8.GetBytes(line.ToJsonString() + "\n"));
             return;
         }

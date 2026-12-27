@@ -1,0 +1,71 @@
+using Cxm.Core.Quota;
+using Cxm.Core.Switching;
+using Cxm.Core.Terminal;
+
+namespace Cxm.Tests;
+
+public sealed class AccountManagerTests : IDisposable
+{
+    private readonly TestHome _home = new();
+    private readonly Fake _fake;
+    private readonly AccountManager _manager;
+    private int _changes;
+
+    public AccountManagerTests()
+    {
+        _fake = new Fake(_home);
+        _manager = CxmServices.Create(_home.Paths, Fake.Locator, () => new ConPtyHost(80, 25)).Manager;
+        _manager.Changed += () => Interlocked.Increment(ref _changes);
+    }
+
+    public void Dispose() => _home.Dispose();
+
+    [Fact]
+    public async Task Refresh_runs_at_most_one_read_per_account()
+    {
+        _home.AddAccounts("a", "b", "c", "d", "e");
+        _fake.Script(new { quotas = new { a = Fake.Quota("plus-available") }, quotaDelayMs = 300 });
+        await Task.WhenAll(_manager.RefreshAsync(default), _manager.RefreshAsync(default));
+        Assert.Equal(5, _fake.Log().Count);
+        Assert.Equal(QuotaStatus.Available, _manager.Accounts[0].Quota!.Status);
+        Assert.True(_changes > 0);
+    }
+
+    [Fact]
+    public async Task Accounts_show_order_email_and_active()
+    {
+        _home.AddAccounts("a", "b");
+        await _manager.InitializeAsync(default);
+        Assert.Equal([new AccountView("a", "a@example.com", true, null), new AccountView("b", "b@example.com", false, null)], _manager.Accounts);
+    }
+
+    [Fact]
+    public async Task First_added_account_becomes_active()
+    {
+        _fake.Script(new { loginAuth = TestHome.Auth("u1"), quotas = new { u1 = Fake.Quota("plus-available") } });
+        await _manager.AddAsync("a", useCurrent: false, default);
+        Assert.True(Assert.Single(_manager.Accounts).IsActive);
+        Assert.Equal(QuotaStatus.Available, _manager.Accounts[0].Quota!.Status);
+    }
+
+    [Fact]
+    public async Task Adding_an_account_never_replaces_an_unsaved_codex_login()
+    {
+        File.WriteAllText(_home.Paths.CodexAuth, TestHome.Auth("stranger"));
+        _fake.Script(new { loginAuth = TestHome.Auth("u1") });
+        await _manager.AddAsync("a", useCurrent: false, default);
+        Assert.False(_manager.Accounts[0].IsActive);
+        Assert.Equal(TestHome.Auth("stranger"), File.ReadAllText(_home.Paths.CodexAuth));
+        Assert.True(await _manager.HasUnsavedLoginAsync());
+    }
+
+    [Fact]
+    public async Task Use_and_remove()
+    {
+        _home.AddAccounts("a", "b");
+        _fake.Script(new { });
+        Assert.Equal(SwitchResult.Switched, await _manager.UseAsync("b", default));
+        await _manager.RemoveAsync("a", default);
+        Assert.Equal("b", Assert.Single(_manager.Accounts).Name);
+    }
+}
