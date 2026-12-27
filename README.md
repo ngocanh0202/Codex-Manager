@@ -29,6 +29,10 @@ Get-FileHash .\CodexManager-Setup-0.1.0-x64.exe
 - Khi mọi tài khoản đều hết quota, app cho biết tài khoản nào hồi sớm nhất.
 - Các cửa sổ Codex mở ngoài app vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng.
 
+## Cập nhật
+
+App hỏi GitHub xem có bản mới không khi khởi động và mỗi 6 giờ, và không gửi thông tin nào về bạn hay tài khoản Codex. Khi có bản mới, bấm **Cập nhật**: app tải bộ cài, so mã SHA256, cài rồi tự mở lại. Tài khoản đã lưu được giữ nguyên.
+
 ## Bản web và lệnh `cxm`
 
 Nút **Mở bản web** trong app mở trang quản lý tài khoản trên trình duyệt. Trang chỉ truy cập được từ máy này và tắt khi đóng app.

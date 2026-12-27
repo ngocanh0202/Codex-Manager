@@ -1,0 +1,90 @@
+@using Cxm.Core.Updates
+@implements IDisposable
+
+<section class="updates" aria-label="Cập nhật">
+    @if (_update is not null)
+    {
+        <div class="update-ready">
+            <p><strong>Có bản @_update.Version</strong> <a href="@_update.Page" target="_blank">Xem thay đổi</a></p>
+            <button class="primary" disabled="@(_percent is not null)" @onclick="InstallAsync">@(_percent is { } percent ? $"Đang tải {percent}%" : "Cập nhật")</button>
+        </div>
+    }
+    @if (_message is not null) { <p role="status">@_message</p> }
+    <p class="hint">Phiên bản @Updater.CurrentVersion</p>
+    @if (_update is null)
+    {
+        <button disabled="@_checking" @onclick="() => CheckAsync(asked: true)">Kiểm tra cập nhật</button>
+    }
+</section>
+
+@code {
+    private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
+
+    [Parameter, EditorRequired] public IAppUpdater Updater { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<bool> SessionOpen { get; set; } = null!;
+    /// <summary>Starts the downloaded installer and closes the app.</summary>
+    [Parameter, EditorRequired] public Func<string, Task> Install { get; set; } = null!;
+
+    private readonly CancellationTokenSource _closing = new();
+    private AppUpdate? _update;
+    private string? _message;
+    private int? _percent;
+    private bool _checking;
+
+    protected override void OnInitialized() => _ = CheckRegularlyAsync();
+
+    private async Task CheckRegularlyAsync()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(CheckEvery);
+            do
+            {
+                if (_percent is null) await CheckAsync(asked: false);
+                await InvokeAsync(StateHasChanged);
+            }
+            while (await timer.WaitForNextTickAsync(_closing.Token));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task CheckAsync(bool asked)
+    {
+        (_checking, _message) = (true, null);
+        try
+        {
+            _update = await Updater.CheckAsync(_closing.Token);
+            if (asked && _update is null) _message = "Bạn đang dùng bản mới nhất.";
+        }
+        catch (CxmException error) { if (asked) _message = error.Message; }
+        finally { _checking = false; }
+    }
+
+    private async Task InstallAsync()
+    {
+        _message = null;
+        if (StopForSession()) return;
+        _percent = 0;
+        try
+        {
+            var file = await Updater.DownloadAsync(_update!, percent => _ = InvokeAsync(() =>
+            {
+                if (_percent is not null) _percent = percent;
+                StateHasChanged();
+            }), _closing.Token);
+            if (!StopForSession()) await Install(file); // a session may have been opened during the download
+        }
+        catch (OperationCanceledException) { }
+        catch (CxmException error) { _message = error.Message; }
+        finally { _percent = null; }
+    }
+
+    private bool StopForSession()
+    {
+        if (!SessionOpen()) return false;
+        _message = "Hãy đóng phiên Codex đang mở rồi bấm Cập nhật.";
+        return true;
+    }
+
+    public void Dispose() => _closing.Cancel();
+}
