@@ -1,0 +1,55 @@
+@if (!_accepted)
+{
+    <section class="first-run">
+        <h1>Trước khi bắt đầu</h1>
+        <p>Điều khoản của OpenAI cấm lách giới hạn sử dụng. Luân phiên nhiều tài khoản để có thêm quota có thể khiến các tài khoản này bị khóa. Bạn tự chịu trách nhiệm khi dùng tính năng này.</p>
+        <p>Đăng nhập của các tài khoản chỉ được lưu trên máy này.</p>
+        <div class="row"><button class="primary" @onclick="AcceptAsync">Tôi hiểu và muốn tiếp tục</button></div>
+    </section>
+}
+else if (_found == true)
+{
+    @ChildContent
+}
+else if (_found == false)
+{
+    <section class="first-run">
+        <h1>Chưa tìm thấy Codex</h1>
+        <p>Codex Manager cần Codex CLI. Hãy cài Node.js, rồi chạy lệnh sau trong PowerShell:</p>
+        <code>npm install -g @@openai/codex</code>
+        <div class="row"><button class="primary" @onclick="CheckAsync">Kiểm tra lại</button></div>
+    </section>
+}
+else
+{
+    <p class="first-run" role="status">Đang tìm Codex…</p>
+}
+
+@code {
+    [Parameter] public bool RiskAccepted { get; set; }
+    [Parameter] public EventCallback OnRiskAccepted { get; set; }
+    [Parameter, EditorRequired] public Func<Task<bool>> FindCodex { get; set; } = null!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool _accepted;
+    private bool? _found;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accepted = RiskAccepted;
+        if (_accepted) await CheckAsync();
+    }
+
+    private async Task AcceptAsync()
+    {
+        await OnRiskAccepted.InvokeAsync();
+        _accepted = true;
+        await CheckAsync();
+    }
+
+    private async Task CheckAsync()
+    {
+        _found = null;
+        _found = await FindCodex();
+    }
+}

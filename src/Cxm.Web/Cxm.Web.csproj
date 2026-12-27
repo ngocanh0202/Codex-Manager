@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFramework>$(CxmTargetFramework)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Cxm.UI\Cxm.UI.csproj" />
+    <!-- Only a source for the script below; the page must work without loading anything from the internet. -->
+    <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="10.0.16" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgMicrosoft_AspNetCore_App_Internal_Assets)\_framework\blazor.web.js" LogicalName="blazor.web.js" />
+    <EmbeddedResource Include="..\Cxm.UI\wwwroot\cxm.css" LogicalName="cxm.css" />
+  </ItemGroup>
+</Project>

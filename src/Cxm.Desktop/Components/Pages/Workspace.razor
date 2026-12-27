@@ -1,0 +1,148 @@
+@page "/"
+@implements IAsyncDisposable
+@inject CxmServices Services
+@inject FolderPicker Picker
+@inject TerminalSize Size
+
+<FirstRun RiskAccepted="_riskAccepted" OnRiskAccepted="AcceptRisk" FindCodex="FindCodexAsync">
+    <div class="workspace">
+        <aside class="sidebar">
+            <AccountsPanel Accounts="Services.Manager" SessionOpen="() => Services.Runner.IsRunning" />
+            <button class="open-web" @onclick="OpenWebAsync">Mở bản web</button>
+        </aside>
+        <main class="session">
+            <div class="toolbar">
+                <div class="project">
+                    <select aria-label="Thư mục dự án" value="@_project" disabled="@_running" @onchange="e => _project = e.Value?.ToString()">
+                        @if (_recent.Count == 0)
+                        {
+                            <option value="">Chưa chọn thư mục dự án</option>
+                        }
+                        @foreach (var folder in _recent)
+                        {
+                            <option value="@folder">@folder</option>
+                        }
+                    </select>
+                </div>
+                <button disabled="@_running" @onclick="PickAsync">Chọn thư mục</button>
+                <button class="primary" disabled="@(!CanStart)" @onclick="() => StartAsync()">Phiên mới</button>
+                <button disabled="@(!CanStart)" @onclick='() => StartAsync("resume")'>Mở phiên cũ</button>
+            </div>
+            <NoticeBar Notice="_notice" OnClose="() => _notice = null" />
+            <div class="terminal-area">
+                <TerminalPane @ref="_pane" />
+                @if (!_running)
+                {
+                    <div class="terminal-cover">
+                        <p>@(_ended ?? "Chọn thư mục dự án rồi mở một phiên Codex.")</p>
+                    </div>
+                }
+            </div>
+        </main>
+    </div>
+</FirstRun>
+
+@code {
+    private const int RecentLimit = 10;
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromMinutes(5);
+
+    private readonly CancellationTokenSource _closing = new();
+    private TerminalPane? _pane;
+    private RunningWeb? _web;
+    private IReadOnlyList<string> _recent = [];
+    private string? _project, _ended;
+    private bool _riskAccepted, _running;
+    private RunnerNotice? _notice;
+
+    private bool CanStart => !_running && !string.IsNullOrEmpty(_project);
+
+    protected override void OnInitialized()
+    {
+        var state = Services.State.Load();
+        _riskAccepted = state.RiskAccepted;
+        _recent = [.. state.RecentProjects.Where(Directory.Exists)];
+        _project = _recent.FirstOrDefault();
+        Services.Runner.Notice += OnNotice;
+        Services.Runner.HostChanged += OnHostChanged;
+    }
+
+    private void AcceptRisk() => Services.State.Update(state => state with { RiskAccepted = true });
+
+    private async Task<bool> FindCodexAsync()
+    {
+        if (await Services.Locator.FindAsync(_closing.Token) is null) return false;
+        try { await Services.Manager.InitializeAsync(_closing.Token); }
+        catch (CxmException error) { _notice = new RunnerNotice.Failed(error.Message); }
+        _ = RefreshLoopAsync();
+        return true;
+    }
+
+    private async Task RefreshLoopAsync()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(RefreshEvery);
+            do await Services.Manager.RefreshAsync(_closing.Token);
+            while (await timer.WaitForNextTickAsync(_closing.Token));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task PickAsync()
+    {
+        if (await Picker.PickAsync() is { } folder) Remember(folder);
+    }
+
+    private void Remember(string folder)
+    {
+        _project = folder;
+        Services.State.Update(state => state with
+        {
+            RecentProjects = [folder, .. state.RecentProjects.Where(other => !string.Equals(other, folder, StringComparison.OrdinalIgnoreCase)).Take(RecentLimit - 1)],
+        });
+        _recent = [.. Services.State.Load().RecentProjects.Where(Directory.Exists)];
+    }
+
+    private async Task StartAsync(params string[] arguments)
+    {
+        if (!CanStart) return;
+        if (!Directory.Exists(_project))
+        {
+            _notice = new RunnerNotice.Failed("Không tìm thấy thư mục dự án này nữa.");
+            return;
+        }
+        Remember(_project!);
+        (_running, _notice, _ended) = (true, null, null);
+        try
+        {
+            await Task.Run(() => Services.Runner.RunAsync(_project!, arguments, _closing.Token));
+            _ended = "Phiên Codex đã đóng.";
+        }
+        catch (OperationCanceledException) { }
+        catch (CxmException error) { _notice = new RunnerNotice.Failed(error.Message); }
+        catch (System.ComponentModel.Win32Exception) { _notice = new RunnerNotice.Failed("Không mở được Codex. Hãy thử cài lại Codex."); }
+        finally { _running = false; }
+    }
+
+    private async Task OpenWebAsync()
+    {
+        try
+        {
+            _web ??= await WebHost.StartAsync(Services.Manager, Services.Runner, _closing.Token);
+            _web.OpenBrowser();
+        }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { _notice = new RunnerNotice.Failed("Không mở được bản web."); }
+    }
+
+    private void OnNotice(RunnerNotice notice) => _ = InvokeAsync(() => { _notice = notice; StateHasChanged(); });
+
+    private Task OnHostChanged(ICodexHost host) => InvokeAsync(() => _pane!.AttachAsync((ConPtyHost)host));
+
+    public async ValueTask DisposeAsync()
+    {
+        Services.Runner.Notice -= OnNotice;
+        Services.Runner.HostChanged -= OnHostChanged;
+        await _closing.CancelAsync();
+        if (_web is not null) await _web.DisposeAsync();
+    }
+}

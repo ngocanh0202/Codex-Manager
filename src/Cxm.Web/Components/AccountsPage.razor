@@ -1,0 +1,13 @@
+@inject IAccounts Accounts
+@inject SessionRunner Runner
+
+<main class="web-page">
+    <AccountsPanel Accounts="Accounts" SessionOpen="() => Runner.IsRunning" />
+</main>
+
+@code {
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ = Accounts.RefreshAsync(CancellationToken.None);
+    }
+}

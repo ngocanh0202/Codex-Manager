@@ -126,7 +126,7 @@ Tên tài khoản không được trùng với một lệnh.
 
 ## Phát hiện hết quota
 
-1. Trong lúc Codex chạy, tool theo dõi file phiên trong `~/.codex/sessions`. File này có phần trăm đã dùng, giờ hồi và trường `rate_limit_reached_type`.
+1. Trong lúc Codex chạy, tool theo dõi file phiên trong `~/.codex/sessions`. Dấu hiệu chính là lượt kết thúc với lỗi `usage_limit_exceeded`; phần trăm đã dùng và `rate_limit_reached_type` chỉ là dấu hiệu phụ.
 2. Khi có dấu hiệu hết quota, tool hỏi lại qua `codex app-server`, hàm `account/rateLimits/read`. Chỉ chuyển khi kết quả xác nhận tài khoản không dùng tiếp được.
 3. Mức dùng 100% chưa đủ để kết luận, vì tài khoản có thể còn credit.
 4. Lỗi mạng hoặc không đọc được quota được hiện là "không rõ" và không gây chuyển.
@@ -137,12 +137,14 @@ Tool không bao giờ tự tiêu credit đặt lại quota.
 
 1. Đợi lượt đang chạy kết thúc, rồi xác nhận hết quota.
 2. Tìm tài khoản kế tiếp theo thứ tự đã thêm, quay vòng, bỏ qua tài khoản hết quota hoặc cần đăng nhập lại.
-3. Nếu có tiến trình Codex khác dùng chung `~/.codex`, báo cho người dùng và không chuyển.
+3. Tiến trình Codex khác (như VS Code) không chặn việc chuyển. Báo rằng chúng vẫn dùng tài khoản cũ cho đến khi được mở lại.
 4. Đóng đúng tiến trình Codex mà tool đã mở.
 5. Thay đăng nhập (xem dưới), rồi chạy `codex resume <mã phiên>` trong cùng khung với các tùy chọn ban đầu, không kèm câu lệnh ban đầu.
 6. Người dùng tự gửi lại câu lệnh bị dở.
 
-Nếu không xác định chắc chắn được mã phiên, tool mở danh sách chọn của `codex resume` thay vì đoán.
+Nếu tài khoản mới không có model của phiên, tool dùng model mặc định của tài khoản đó và báo rõ.
+
+Nếu không xác định chắc chắn được mã phiên, tool không tự chuyển và báo người dùng, vì danh sách phiên của Codex chỉ hiện phiên của tài khoản đang đăng nhập.
 
 Nếu mọi tài khoản đều hết quota, Codex vẫn mở và tool báo tài khoản nào hồi sớm nhất, lúc mấy giờ. Tài khoản đã hồi được xét lại ở lần chuyển kế tiếp; tool không tự đổi về giữa phiên.
 

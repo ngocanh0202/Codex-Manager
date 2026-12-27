@@ -1,0 +1,17 @@
+<div class="quota">
+    <span>@QuotaText.WindowLabel(Window.DurationMinutes)</span>
+    <span class="quota-track" role="meter" aria-label="@($"{QuotaText.WindowLabel(Window.DurationMinutes)} {QuotaText.Remaining(Window)}")"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Left">
+        <span class="quota-fill @(Left == 0 ? "empty" : Left <= 20 ? "low" : "")" style="width:@Left%"></span>
+    </span>
+    <span class="quota-left">@QuotaText.Remaining(Window)</span>
+    @if (Window.ResetsAt is { } at)
+    {
+        <span class="quota-reset">hồi @QuotaText.ResetTime(at, DateTimeOffset.Now)</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public QuotaWindow Window { get; set; } = null!;
+    private int Left => QuotaText.RemainingPercent(Window);
+}
