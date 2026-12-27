@@ -21,7 +21,6 @@
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1F2937" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1F2937" BaseSize="128,128" />
-    <MauiFont Include="Resources\Fonts\*" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
@@ -29,6 +28,6 @@
     <!-- Raises ASP.NET Core packages above MAUI's 10.0.0 floor, which has GHSA-rqwp-67g9-2w53. -->
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
-    <ProjectReference Include="..\Cxm.Core\Cxm.Core.csproj" />
+    <ProjectReference Include="..\Cxm.UI\Cxm.UI.csproj" />
   </ItemGroup>
 </Project>

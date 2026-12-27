@@ -1,0 +1,17 @@
+@if (Notice is not null)
+{
+    <div class="notice @(Notice is RunnerNotice.Switched ? "" : "attention")" role="status">
+        <div>
+            @foreach (var line in QuotaText.Notice(Notice, DateTimeOffset.Now))
+            {
+                <p>@line</p>
+            }
+        </div>
+        <button @onclick="OnClose">Đóng</button>
+    </div>
+}
+
+@code {
+    [Parameter] public RunnerNotice? Notice { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+}

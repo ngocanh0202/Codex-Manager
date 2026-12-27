@@ -28,6 +28,23 @@ public sealed class StateStore(CxmPaths paths)
         return rebuilt;
     }
 
+    /// <summary>Changes the state without losing changes made by another window at the same moment.</summary>
+    public void Update(Func<CxmState, CxmState> change)
+    {
+        paths.EnsureHome();
+        Directory.CreateDirectory(paths.LocksDirectory);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var held = new FileStream(Path.Combine(paths.LocksDirectory, "state.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                Save(change(Load()));
+                return;
+            }
+            catch (IOException) when (attempt < 500) { Thread.Sleep(10); }
+        }
+    }
+
     public void Save(CxmState state)
     {
         paths.EnsureHome();

@@ -16,6 +16,7 @@ public partial class App : MauiWinUIApplication
 	/// </summary>
 	public App()
 	{
+		if (!Cxm.Desktop.Services.SingleInstance.TryStart()) Environment.Exit(0);
 		this.InitializeComponent();
 	}
 

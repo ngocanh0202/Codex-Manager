@@ -9,6 +9,6 @@ public partial class App : Application
 
 	protected override Window CreateWindow(IActivationState? activationState)
 	{
-		return new Window(new MainPage()) { Title = "Codex Manager" };
+		return new Window(new MainPage()) { Title = "Codex Manager", Width = 1280, Height = 800, MinimumWidth = 720, MinimumHeight = 480 };
 	}
 }

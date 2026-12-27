@@ -62,6 +62,14 @@ public sealed class StorageTests : IDisposable
     }
 
     [Fact]
+    public void Concurrent_updates_do_not_lose_each_other()
+    {
+        StateStore[] stores = [new(_home.Paths), new(_home.Paths)];
+        Parallel.For(0, 60, i => stores[i % 2].Update(state => state with { RecentProjects = [.. state.RecentProjects, $"p{i}"] }));
+        Assert.Equal(60, _home.State.Load().RecentProjects.Count);
+    }
+
+    [Fact]
     public void Corrupt_state_is_backed_up_and_rebuilt_from_account_folders()
     {
         _home.AddAccounts("a", "b");

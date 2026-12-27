@@ -28,7 +28,7 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         Directory.CreateDirectory(paths.CodexHome);
         AtomicFile.Copy(paths.AccountAuth(target), paths.CodexAuth);
         Checkpoint?.Invoke("login-replaced");
-        state.Save(state.Load() with { ActiveAccount = target });
+        state.Update(current => current with { ActiveAccount = target });
         Checkpoint?.Invoke("state-saved");
         return SwitchResult.Switched;
     }
@@ -67,8 +67,7 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         if (!File.Exists(paths.CodexAuth)) return true;
         if (AuthIdentity.TryRead(paths.CodexAuth) is not { } identity || accounts.FindByIdentity(identity) is not { } owner) return false;
         AtomicFile.Copy(paths.CodexAuth, paths.AccountAuth(owner));
-        var current = state.Load();
-        if (current.ActiveAccount != owner) state.Save(current with { ActiveAccount = owner });
+        if (state.Load().ActiveAccount != owner) state.Update(current => current with { ActiveAccount = owner });
         return true;
     }
 

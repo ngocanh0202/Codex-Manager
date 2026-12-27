@@ -2,6 +2,7 @@
 @using Cxm.Core.Terminal
 @implements IAsyncDisposable
 @inject IJSRuntime Js
+@inject TerminalSize Size
 
 <div class="terminal-pane" @ref="_element"></div>
 
@@ -16,11 +17,7 @@
     private ConPtyHost? _host;
     private int _id;
 
-    public int Columns { get; private set; } = 120;
-    public int Rows { get; private set; } = 30;
-
-    /// <summary>Raised once the terminal has a size and can show output.</summary>
-    [Parameter] public EventCallback OnReady { get; set; }
+    private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -28,18 +25,19 @@
         _module = await Js.InvokeAsync<IJSObjectReference>("import", "./js/terminal.js");
         _self = DotNetObjectReference.Create(this);
         var created = await _module.InvokeAsync<Created>("create", _element, _self);
-        (_id, Columns, Rows) = (created.Id, created.Columns, created.Rows);
+        (_id, Size.Columns, Size.Rows) = (created.Id, created.Columns, created.Rows);
         _ = PumpAsync();
-        await OnReady.InvokeAsync();
+        _ready.SetResult();
     }
 
     /// <summary>Shows a host that has not been started yet, replacing the previous one.</summary>
     public async Task AttachAsync(ConPtyHost host)
     {
+        await _ready.Task;
         if (_host is not null) _host.Output -= Enqueue;
         await _module!.InvokeVoidAsync("reset", _id);
         _host = host;
-        host.Resize(Columns, Rows);
+        host.Resize(Size.Columns, Size.Rows);
         host.Output += Enqueue;
         await _module!.InvokeVoidAsync("focus", _id);
     }
@@ -71,7 +69,7 @@
     [JSInvokable]
     public void OnResize(int columns, int rows)
     {
-        (Columns, Rows) = (columns, rows);
+        (Size.Columns, Size.Rows) = (columns, rows);
         _host?.Resize(columns, rows);
     }
 

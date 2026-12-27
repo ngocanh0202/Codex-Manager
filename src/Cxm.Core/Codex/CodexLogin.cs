@@ -24,7 +24,7 @@ public sealed class CodexLogin(CxmPaths paths, AccountStore accounts, StateStore
         using (await locks.AcquireAsync(CxmLock.Switch, LockTimeout, ct).ConfigureAwait(false))
         {
             accounts.Import(name, paths.CodexAuth);
-            state.Save(state.Load() with { ActiveAccount = name });
+            state.Update(current => current with { ActiveAccount = name });
         }
     }
 

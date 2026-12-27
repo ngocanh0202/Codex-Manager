@@ -31,11 +31,10 @@ public sealed partial class AccountStore(CxmPaths paths, StateStore state)
             ?? throw new CxmException("Không đọc được đăng nhập. Chỉ hỗ trợ tài khoản đăng nhập bằng ChatGPT.");
         if (FindByIdentity(identity) is { } existing)
             throw new CxmException($"Tài khoản OpenAI này đã được lưu với tên '{existing}'.");
-        var current = state.Load(); // before the folder exists: a missing state file is rebuilt from folders
-        paths.EnsureHome();
+        state.Update(current => current); // a missing state file is rebuilt from folders, so write it before adding one
         PrepareHome(paths.AccountHome(name));
         AtomicFile.Copy(authFile, paths.AccountAuth(name));
-        state.Save(current with { Accounts = [.. current.Accounts, name] });
+        state.Update(current => current with { Accounts = [.. current.Accounts, name] });
     }
 
     public void Remove(string name)
@@ -43,7 +42,7 @@ public sealed partial class AccountStore(CxmPaths paths, StateStore state)
         var current = state.Load();
         if (current.ActiveAccount == name) throw new CxmException("Không thể xóa tài khoản đang dùng. Hãy chuyển sang tài khoản khác trước.");
         if (!current.Accounts.Contains(name)) throw new CxmException($"Không có tài khoản tên '{name}'.");
-        state.Save(current with { Accounts = [.. current.Accounts.Where(account => account != name)] });
+        state.Update(latest => latest with { Accounts = [.. latest.Accounts.Where(account => account != name)] });
         Directory.Delete(paths.AccountHome(name), recursive: true);
     }
 
