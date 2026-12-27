@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Cxm.Core\Cxm.Core.csproj" />
+    <ProjectReference Include="..\FakeCodex\FakeCodex.csproj" />
   </ItemGroup>
 
   <ItemGroup>
