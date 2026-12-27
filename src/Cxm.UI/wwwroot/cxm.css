@@ -46,3 +46,8 @@ button.danger { color: var(--bad); border-color: var(--bad); }
 .updates { display: flex; flex-direction: column; align-items: start; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
 .updates a { color: var(--accent); }
 .update-ready { display: flex; flex-direction: column; align-items: start; gap: 8px; }
+.model { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12px; }
+.model span { min-width: 0; overflow-wrap: anywhere; }
+.model select { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-height: 30px; padding: 3px 6px; }
+button.link { border: 0; background: none; padding: 0 2px; min-height: 24px; color: var(--accent); }
+button.link:hover:not(:disabled) { text-decoration: underline; }

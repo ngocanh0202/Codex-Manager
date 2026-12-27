@@ -8,7 +8,8 @@ using Cxm.Core.Switching;
 namespace Cxm.Core;
 
 /// <param name="Quota">Null until it has been read once.</param>
-public sealed record AccountView(string Name, string? Email, bool IsActive, QuotaSnapshot? Quota);
+/// <param name="Model">Null when the account uses Codex's own setting.</param>
+public sealed record AccountView(string Name, string? Email, bool IsActive, QuotaSnapshot? Quota, string? Model = null);
 
 /// <summary>The one entry point for account actions, used by every user interface.</summary>
 public sealed class AccountManager : IAccounts
@@ -43,7 +44,7 @@ public sealed class AccountManager : IAccounts
         {
             var state = _state.Load();
             return [.. state.Accounts.Select(name =>
-                new AccountView(name, _accounts.Identity(name)?.Email, name == state.ActiveAccount, _known.GetValueOrDefault(name)))];
+                new AccountView(name, _accounts.Identity(name)?.Email, name == state.ActiveAccount, _known.GetValueOrDefault(name), state.Models?.GetValueOrDefault(name)))];
         }
     }
 
@@ -105,6 +106,20 @@ public sealed class AccountManager : IAccounts
         var result = await _runner.SwitchToAsync(name, ct).ConfigureAwait(false);
         Changed?.Invoke();
         return result;
+    }
+
+    public Task<IReadOnlyList<string>?> ReadModelsAsync(string name, CancellationToken ct) =>
+        _state.Load().Accounts.Contains(name) ? _quota.ReadModelsAsync(name, ct) : throw new CxmException($"Không có tài khoản tên '{name}'.");
+
+    public async Task SetModelAsync(string name, string? model, CancellationToken ct)
+    {
+        if (model is not null)
+        {
+            var models = await ReadModelsAsync(name, ct).ConfigureAwait(false) ?? throw new CxmException($"Không đọc được danh sách model của {name}. Hãy thử lại.");
+            if (!models.Contains(model)) throw new CxmException($"{name} không dùng được model '{model}'. Chọn một trong: {string.Join(", ", models)}.");
+        }
+        _state.Update(state => state.WithModel(name, model));
+        Changed?.Invoke();
     }
 
     public async Task RemoveAsync(string name, CancellationToken ct)

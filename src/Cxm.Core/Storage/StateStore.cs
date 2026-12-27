@@ -4,6 +4,17 @@ namespace Cxm.Core.Storage;
 
 public sealed record CxmState(string? ActiveAccount, IReadOnlyList<string> Accounts, IReadOnlyList<string> RecentProjects, bool RiskAccepted)
 {
+    /// <summary>The model chosen for an account. Accounts without one use Codex's own setting.</summary>
+    public IReadOnlyDictionary<string, string>? Models { get; init; }
+
+    public CxmState WithModel(string account, string? model)
+    {
+        var models = new Dictionary<string, string>(Models ?? new Dictionary<string, string>());
+        if (model is null) models.Remove(account);
+        else models[account] = model;
+        return this with { Models = models };
+    }
+
     public static CxmState Empty { get; } = new(null, [], [], false);
 }
 

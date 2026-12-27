@@ -61,6 +61,17 @@ public sealed class ConPtyHostTests : IDisposable
         await WaitForText("ab");
     }
 
+    // cmd may still have the file open.
+    private static string ReadShared(string file)
+    {
+        try
+        {
+            using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return reader.ReadToEnd();
+        }
+        catch (IOException) { return ""; } // not there yet, or in use
+    }
+
     [Fact]
     public async Task Fast_input_arrives_in_order()
     {
@@ -73,8 +84,9 @@ public sealed class ConPtyHostTests : IDisposable
         await Task.WhenAll(writes);
         try
         {
-            while (!File.Exists(file) || new FileInfo(file).Length < sent.Length) await Task.Delay(25, _timeout.Token);
-            Assert.Equal(sent, (await File.ReadAllTextAsync(file)).TrimEnd());
+            string received;
+            while (!(received = ReadShared(file)).EndsWith('\n')) await Task.Delay(25, _timeout.Token);
+            Assert.Equal(sent, received.TrimEnd());
         }
         finally { File.Delete(file); }
     }
@@ -110,6 +122,7 @@ public sealed class ConPtyHostTests : IDisposable
         await WaitForText("127.0.0.1");
         using var child = Process.GetProcessById(host.ProcessId!.Value);
         using var grandchild = FindChild(host.ProcessId.Value);
+        _ = (child.SafeHandle, grandchild.SafeHandle); // opened now, because they cannot be opened once they have ended
 
         await host.StopAsync(_timeout.Token);
 

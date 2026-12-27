@@ -64,6 +64,8 @@ public static class QuotaText
         yield return $"Đã chuyển {(notice.From is null ? "" : $"từ {notice.From} ")}sang {notice.To}. Nếu câu lệnh vừa rồi chưa xong, hãy gửi lại.";
         if (notice.ReplacedModel is not null)
             yield return $"{notice.To} không dùng được model {notice.ReplacedModel}, nên phiên này chuyển sang {notice.NewModel}.";
+        else if (notice.NewModel is not null)
+            yield return $"Phiên này dùng model {notice.NewModel}.";
         if (notice.OtherCodexCount > 0)
             yield return "Các cửa sổ Codex khác vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng.";
     }

@@ -305,3 +305,63 @@ public sealed class SessionRunnerUncertainTests : SessionRunnerTestBase
         Assert.Equal(new RunnerNotice.Blocked(SwitchResult.UnsavedLogin), Assert.Single(_notices));
     }
 }
+
+public sealed class SessionRunnerModelTests : SessionRunnerTestBase
+{
+    private void Prefer(string account, string model) => _home.State.Update(state => state with
+    {
+        Models = new Dictionary<string, string>(state.Models ?? new Dictionary<string, string>()) { [account] = model },
+    });
+
+    [Fact]
+    public async Task Every_account_uses_its_own_model()
+    {
+        Prefer("a", "big");
+        Prefer("b", "tiny");
+        var run = await StartThenExhaustA(Runner(), new { quotas = Quotas("plus-exhausted"), models = new { b = new[] { "small", "tiny", "big" } } });
+        await Until(() => TurnsDone == 2);
+        Assert.Equal(["-m", "big", "--no-daemon"], Starts()[0].Args);
+        Assert.Equal(["resume", SessionId(), "-m", "tiny", "--no-daemon"], Starts()[1].Args);
+        Assert.Equal(new RunnerNotice.Switched("a", "b", null, "tiny", 0), Assert.Single(_notices));
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Chosen_model_that_is_gone_falls_back_to_the_default_and_is_reported()
+    {
+        Prefer("b", "gone");
+        var run = await StartThenExhaustA(Runner(), new { quotas = Quotas("plus-exhausted"), models = new { b = new[] { "small" } } });
+        await Until(() => TurnsDone == 2);
+        Assert.Equal(new RunnerNotice.Switched("a", "b", "gone", "small", 0), Assert.Single(_notices));
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Going_back_to_an_account_goes_back_to_the_model_it_had()
+    {
+        _fake.Script(new { quotas = Quotas(), models = new { a = new[] { "other", "big", "small" }, b = new[] { "small" } } });
+        var runner = Runner();
+        var run = runner.RunAsync(_project, ["-m", "big"], _stop.Token);
+        await Until(() => TurnsDone == 1);
+        await Task.Delay(300);
+        await runner.SwitchToAsync("b", _stop.Token);
+        await Until(() => TurnsDone == 2);
+        await Task.Delay(300);
+        await runner.SwitchToAsync("a", _stop.Token);
+        await Until(() => TurnsDone == 3);
+        Assert.Equal(["big", "small", "big"], Starts().Select(start => start.Args[Array.IndexOf(start.Args, "-m") + 1]));
+        await Stop(run);
+    }
+
+    [Theory]
+    [InlineData("-m", "mine", "việc")]
+    [InlineData("-c", "model=\"mine\"")]
+    [InlineData("exec", "việc")]
+    public async Task Model_given_on_the_command_line_and_other_commands_are_left_alone(params string[] arguments)
+    {
+        Prefer("a", "big");
+        _fake.Script(new { quotas = Quotas(), exitCode = 0 });
+        await Runner().RunAsync(_project, arguments, _stop.Token);
+        Assert.Equal(arguments, Assert.Single(Starts()).Args.Where(argument => argument != "--no-daemon"));
+    }
+}
