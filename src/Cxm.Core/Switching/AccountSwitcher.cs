@@ -3,7 +3,8 @@ using Cxm.Core.Storage;
 
 namespace Cxm.Core.Switching;
 
-public enum SwitchResult { Switched, AlreadyActive, UnsavedLogin, NeedsLogin }
+/// <summary>UnsupportedLogin: Codex uses an API key or something else that is not a ChatGPT login.</summary>
+public enum SwitchResult { Switched, AlreadyActive, UnsavedLogin, NeedsLogin, UnsupportedLogin }
 
 /// <summary>Swaps the login Codex uses. Codex's own auth.json is always treated as the newest copy of whoever it belongs to.</summary>
 public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountStore accounts, CxmLock locks)
@@ -20,7 +21,7 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         if (!state.Load().Accounts.Contains(target)) throw new CxmException($"Không có tài khoản tên '{target}'.");
         using var held = await HoldAccountsAsync(target, ct).ConfigureAwait(false);
 
-        if (!Reconcile()) return SwitchResult.UnsavedLogin;
+        if (!Reconcile()) return UnknownLogin();
         Checkpoint?.Invoke("old-saved");
         if (state.Load().ActiveAccount == target && File.Exists(paths.CodexAuth)) return SwitchResult.AlreadyActive;
         if (accounts.Identity(target) is null) return SwitchResult.NeedsLogin;
@@ -41,7 +42,7 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         if (!current.Accounts.Contains(target)) throw new CxmException($"Không có tài khoản tên '{target}'.");
         if (File.Exists(paths.CodexAuth))
         {
-            if (AuthIdentity.TryRead(paths.CodexAuth) is not { } identity || accounts.FindByIdentity(identity) is not { } owner) return SwitchResult.UnsavedLogin;
+            if (CurrentAccount() is not { } owner) return UnknownLogin();
             if (owner == target) return SwitchResult.AlreadyActive;
         }
         return accounts.Identity(target) is null ? SwitchResult.NeedsLogin : SwitchResult.Switched;
@@ -49,6 +50,9 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
 
     /// <summary>The saved account Codex is logged in with now, whatever the state file says.</summary>
     public string? CurrentAccount() => AuthIdentity.TryRead(paths.CodexAuth) is { } identity ? accounts.FindByIdentity(identity) : null;
+
+    /// <summary>Why the login Codex has now must not be replaced, when it belongs to no saved account.</summary>
+    public SwitchResult UnknownLogin() => AuthIdentity.TryRead(paths.CodexAuth) is null ? SwitchResult.UnsupportedLogin : SwitchResult.UnsavedLogin;
 
     /// <summary>Repairs the state after a crash or after a login made outside this tool. False when that login was never saved here.</summary>
     public async Task<bool> RecoverAsync(CancellationToken ct)

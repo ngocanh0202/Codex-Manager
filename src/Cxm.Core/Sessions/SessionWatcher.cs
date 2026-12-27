@@ -9,7 +9,9 @@ namespace Cxm.Core.Sessions;
 /// </summary>
 /// <param name="workingDirectory">Null accepts sessions of every folder.</param>
 /// <param name="picking">The user picks an old session inside Codex. It may have been made by another app, such as VS Code.</param>
-public sealed class SessionWatcher(string sessionsDirectory, string? workingDirectory, string? sessionId, TimeSpan? interval = null, bool picking = false) : IAsyncDisposable
+/// <param name="isOurs">Whether our Codex has a session file open. Null when that cannot be told.</param>
+public sealed class SessionWatcher(string sessionsDirectory, string? workingDirectory, string? sessionId, TimeSpan? interval = null,
+    bool picking = false, Func<string, bool?>? isOurs = null) : IAsyncDisposable
 {
     private readonly string? _known = sessionId;
     private const int RecentFiles = 300;
@@ -18,6 +20,7 @@ public sealed class SessionWatcher(string sessionsDirectory, string? workingDire
     private readonly Dictionary<string, Tail> _files = new(StringComparer.OrdinalIgnoreCase);
     private Task _loop = Task.CompletedTask;
     private bool _limitReported;
+    private int _activity;
 
     /// <summary>Null while unknown, or when more than one session could be the one we opened.</summary>
     public string? SessionId { get; private set; } = sessionId;
@@ -71,13 +74,27 @@ public sealed class SessionWatcher(string sessionsDirectory, string? workingDire
         foreach (var path in Find()) if (!_files.ContainsKey(path)) _files[path] = new Tail(path);
         // Windows may report an old size for a file that is still open, so the candidates are opened to see if they grew.
         var active = _files.Values.Where(tail => IsCandidate(tail) && (tail.HasGrown() || tail.SessionId == _known)).ToList();
-        if (active.Count == 0) return;
-        // The user started another conversation inside Codex, or a second Codex runs in this folder. Which one is ours is then
-        // unknown, but a limit still has to be noticed.
-        if (active.Count > 1) (SessionId, SeveralSessions) = (null, true);
-        else SessionId = active[0].SessionId;
-        foreach (var tail in active)
-            foreach (var line in tail.ReadLines()) Process(line);
+        var news = active.Select(tail => (Tail: tail, Lines: tail.ReadLines())).ToList();
+        if (active.Count > 1 || active.Any(tail => tail.SessionId != _known))
+            foreach (var (tail, lines) in news)
+                if (lines.Count > 0 || tail.Ours is null) tail.Ours = isOurs?.Invoke(tail.FilePath) ?? tail.Ours;
+        // Oldest first, so that of two conversations found together the newer one counts as the later.
+        foreach (var (tail, lines) in news.Where(item => item.Tail.Ours == true).OrderBy(item => File.GetCreationTimeUtc(item.Tail.FilePath)))
+            if (tail.LastActivity == 0 || lines.Any(line => line.Contains("\"task_started\""))) tail.LastActivity = ++_activity;
+
+        // The user may have started another conversation inside Codex, or a second Codex may run in this folder.
+        var candidates = active.Where(tail => tail.Ours == true).ToList();
+        if (candidates.Count > 0) candidates = [candidates.MaxBy(tail => tail.LastActivity)!];
+        else candidates = [.. active.Where(tail => tail.Ours is null)];
+        // Nothing may be missed in a conversation that turns out to be ours a moment later.
+        foreach (var (tail, lines) in news)
+            if (tail.Ours is null && lines.Count > 0 && !candidates.Contains(tail)) tail.Unread();
+        if (candidates.Count == 0) return;
+        // Which one is ours can still be unknown, but a limit has to be noticed.
+        (SessionId, SeveralSessions) = candidates.Count == 1 ? (candidates[0].SessionId, false) : (null, true);
+        foreach (var (tail, lines) in news)
+            if (candidates.Contains(tail))
+                foreach (var line in lines) Process(line);
     }
 
     private bool IsCandidate(Tail tail)
@@ -165,11 +182,16 @@ public sealed class SessionWatcher(string sessionsDirectory, string? workingDire
     /// <summary>Reads complete lines from a file another process is still writing.</summary>
     private sealed class Tail(string path)
     {
+        public string FilePath => path;
         public bool? Matches { get; set; }
+        public bool? Ours { get; set; }
+        /// <summary>Order in which conversations were last worked on.</summary>
+        public int LastActivity { get; set; }
         public string? SessionId { get; set; }
         /// <summary>The file was there before Codex started.</summary>
         public bool Existed { get; init; }
         public long Position { get; private set; }
+        private long _before;
         public long StartedAt { get; set; }
 
         private FileStream Open() => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024);
@@ -194,8 +216,12 @@ public sealed class SessionWatcher(string sessionsDirectory, string? workingDire
             return Lines(stream).Select(line => line.Text).FirstOrDefault();
         }
 
+        /// <summary>The lines of the last read are given again next time.</summary>
+        public void Unread() => Position = _before;
+
         public List<string> ReadLines()
         {
+            _before = Position;
             using var stream = Open();
             if (stream.Length <= Position) return [];
             stream.Position = Position;

@@ -39,6 +39,13 @@ public sealed class SwitchingTests : IDisposable
     }
 
     [Fact]
+    public async Task Accounts_that_could_not_be_checked_are_mentioned()
+    {
+        Assert.Equal(new Selection(null, "a", DateTimeOffset.FromUnixTimeSeconds(9), true), (await Next("a", ("a", Full, 9), ("b", QuotaStatus.Unknown, 0))).Selection);
+        Assert.False((await Next("a", ("a", Full, 9), ("b", Full, 12))).Selection.SomeUnknown);
+    }
+
+    [Fact]
     public async Task Next_wraps_around_in_added_order()
     {
         Assert.Equal("b", (await Next("a", ("a", Ok, 0), ("b", Ok, 0), ("c", Ok, 0))).Selection.Account);
@@ -95,14 +102,14 @@ public sealed class SwitchingTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("""{"auth_mode":"apikey","OPENAI_API_KEY":"SECRET-KEY"}""")]
-    public async Task Manual_login_outside_tool_returns_UnsavedLogin_and_changes_nothing(string? content)
+    [InlineData(null, SwitchResult.UnsavedLogin)]
+    [InlineData("""{"auth_mode":"apikey","OPENAI_API_KEY":"SECRET-KEY"}""", SwitchResult.UnsupportedLogin)]
+    public async Task Manual_login_outside_tool_is_reported_and_changes_nothing(string? content, SwitchResult expected)
     {
         _home.AddAccounts("a", "b");
         content ??= TestHome.Auth("stranger");
         File.WriteAllText(_home.Paths.CodexAuth, content);
-        Assert.Equal(SwitchResult.UnsavedLogin, await _switcher.SwitchAsync("b", default));
+        Assert.Equal(expected, await _switcher.SwitchAsync("b", default));
         await _switcher.RecoverAsync(default);
         Assert.Equal(content, File.ReadAllText(_home.Paths.CodexAuth));
         Assert.Equal("SECRET-refresh", TestHome.RefreshToken(_home.Paths.AccountAuth("a")));

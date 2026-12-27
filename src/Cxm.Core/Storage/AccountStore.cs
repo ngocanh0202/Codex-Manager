@@ -42,8 +42,20 @@ public sealed partial class AccountStore(CxmPaths paths, StateStore state)
         var current = state.Load();
         if (current.ActiveAccount == name) throw new CxmException("Không thể xóa tài khoản đang dùng. Hãy chuyển sang tài khoản khác trước.");
         if (!current.Accounts.Contains(name)) throw new CxmException($"Không có tài khoản tên '{name}'.");
+        // The login goes first: if that fails, the account must stay visible.
+        for (var attempt = 1; ; attempt++)
+        {
+            try { File.Delete(paths.AccountAuth(name)); break; }
+            catch (DirectoryNotFoundException) { break; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 10) throw new CxmException($"Chưa xóa được {name} vì file đăng nhập đang được dùng. Hãy thử lại sau giây lát.");
+                Thread.Sleep(50);
+            }
+        }
         state.Update(latest => latest.WithModel(name, null) with { Accounts = [.. latest.Accounts.Where(account => account != name)] });
-        Directory.Delete(paths.AccountHome(name), recursive: true);
+        try { Directory.Delete(paths.AccountHome(name), recursive: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* only Codex's logs are left */ }
     }
 
     /// <summary>Account folders are only used for login and quota reads, never to run Codex interactively.</summary>

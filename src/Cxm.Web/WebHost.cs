@@ -36,7 +36,8 @@ public sealed class RunningWeb : IAsyncDisposable
 /// <summary>The account page for a browser on this computer. It cannot start Codex or run commands.</summary>
 public static class WebHost
 {
-    private const string Cookie = "cxm-session";
+    // Browsers share cookies between ports, so each running page needs its own name.
+    private static string Cookie(HttpContext context) => "cxm-session-" + context.Connection.LocalPort;
 
     public static async Task<RunningWeb> StartAsync(IAccounts accounts, SessionRunner runner, CancellationToken ct, Func<DateTimeOffset>? clock = null)
     {
@@ -83,11 +84,11 @@ public static class WebHost
         }
         if (request.Path == "/open" && access.Redeem(request.Query["code"]))
         {
-            response.Cookies.Append(Cookie, access.Session, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/" });
+            response.Cookies.Append(Cookie(context), access.Session, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/" });
             response.Redirect("/");
             return;
         }
-        if (!access.IsSession(request.Cookies[Cookie]))
+        if (!access.IsSession(request.Cookies[Cookie(context)]))
         {
             await RefuseAsync(StatusCodes.Status401Unauthorized, "Hãy mở trang này từ Codex Manager.").ConfigureAwait(false);
             return;

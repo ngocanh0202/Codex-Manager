@@ -11,9 +11,9 @@ public sealed class SessionWatcherTests : IDisposable
 
     public void Dispose() => _home.Dispose();
 
-    private SessionWatcher Watch(string? known = null)
+    private SessionWatcher Watch(string? known = null, Func<string, bool?>? isOurs = null, int intervalMs = 20)
     {
-        var watcher = new SessionWatcher(_home.Paths.CodexSessions, Project, known, TimeSpan.FromMilliseconds(20));
+        var watcher = new SessionWatcher(_home.Paths.CodexSessions, Project, known, TimeSpan.FromMilliseconds(intervalMs), isOurs: isOurs);
         watcher.LimitSuspected += () => Interlocked.Increment(ref _limits);
         watcher.TurnEnded += () => Interlocked.Increment(ref _turnsEnded);
         return watcher;
@@ -54,6 +54,33 @@ public sealed class SessionWatcherTests : IDisposable
         using var other = Open("other"); Write(other, Meta("other", @"D:\khac"));
         using var mine = Open("mine"); Write(mine, Meta("mine", @"d:\DỰ ÁN\web\"));
         await Until(() => watcher.SessionId == "mine");
+    }
+
+    [Fact]
+    public async Task Newer_of_two_conversations_found_together_is_the_current_one()
+    {
+        await using var watcher = Watch(isOurs: _ => true, intervalMs: 600);
+        await watcher.StartAsync(default);
+        using var first = Open("first"); Write(first, Meta("first") + Started + Completed);
+        await Task.Delay(30);
+        using var second = Open("second"); Write(second, Meta("second") + RealLimitTurn);
+        await Until(() => watcher.SessionId is not null);
+        await Until(() => watcher.SessionId == "second" && _limits == 1);
+    }
+
+    [Fact]
+    public async Task Limit_is_not_lost_when_the_owner_of_a_new_conversation_is_known_late()
+    {
+        var known = false;
+        await using var watcher = Watch(isOurs: path => path.Contains("first") || Volatile.Read(ref known) ? true : null);
+        await watcher.StartAsync(default);
+        using var first = Open("first"); Write(first, Meta("first") + Started + Completed);
+        await Until(() => watcher.SessionId == "first" && _turnsEnded == 1);
+        using var second = Open("second"); Write(second, Meta("second") + RealLimitTurn);
+        await Settle();
+        Assert.Equal(0, _limits);
+        Volatile.Write(ref known, true);
+        await Until(() => watcher.SessionId == "second" && _limits == 1);
     }
 
     [Theory]

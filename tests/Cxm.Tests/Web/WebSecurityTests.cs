@@ -69,6 +69,17 @@ public sealed class WebSecurityTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, await Get(_browser, At("/")));
     }
 
+    [Fact]
+    public async Task Two_open_pages_do_not_sign_each_other_out()
+    {
+        await SignIn();
+        var services = CxmServices.Create(_home.Paths, Fake.Locator, () => new ConPtyHost(80, 25));
+        await using var second = await WebHost.StartAsync(services.Manager, services.Runner, default);
+        Assert.Equal(HttpStatusCode.Redirect, await Get(_browser, second.CreateOpenUrl()));
+        Assert.Equal(HttpStatusCode.OK, await Get(_browser, At("/")));
+        Assert.Equal(HttpStatusCode.OK, await Get(_browser, new Uri(second.CreateOpenUrl(), "/")));
+    }
+
     [Theory]
     [InlineData("Host", "evil.example")]
     [InlineData("Host", "localhost")]

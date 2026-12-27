@@ -149,6 +149,7 @@
         try { await action(); }
         catch (OperationCanceledException) { }
         catch (CxmException error) { _problem = error.Message; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _problem = QuotaText.FileProblem; }
         finally { _busy = false; }
     }
 

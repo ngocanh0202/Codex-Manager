@@ -7,6 +7,8 @@ namespace Cxm.UI;
 /// <summary>Every Vietnamese sentence about quota and switching, shared by desktop, web and command line.</summary>
 public static class QuotaText
 {
+    public const string FileProblem = "Không đọc hoặc ghi được dữ liệu của Codex Manager. File có thể đang được chương trình khác dùng, hãy thử lại sau giây lát.";
+
     private static readonly string[] Days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
     public static string WindowLabel(long? minutes) => minutes switch
@@ -42,6 +44,7 @@ public static class QuotaText
     public static string? Problem(SwitchResult result) => result switch
     {
         SwitchResult.UnsavedLogin => "Codex đang đăng nhập một tài khoản chưa được lưu. Hãy lưu tài khoản đó trước để không bị mất đăng nhập.",
+        SwitchResult.UnsupportedLogin => "Codex đang đăng nhập bằng API key hoặc một kiểu đăng nhập mà app không lưu được. Nếu muốn chuyển, hãy chạy lệnh codex logout trong terminal rồi thử lại.",
         SwitchResult.NeedsLogin => "Tài khoản này cần đăng nhập lại trước khi dùng.",
         _ => null,
     };
@@ -49,6 +52,9 @@ public static class QuotaText
     public static IReadOnlyList<string> Notice(RunnerNotice notice, DateTimeOffset now) => notice switch
     {
         RunnerNotice.Switched switched => [.. SwitchedLines(switched)],
+        RunnerNotice.AllExhausted { Account: { } account, At: { } at, SomeUnknown: true } =>
+            [$"Chưa có tài khoản nào dùng được ngay. {account} hồi lúc {ResetTime(at, now)}. Các tài khoản khác chưa đọc được quota hoặc cần đăng nhập lại."],
+        RunnerNotice.ModelReplaced replaced => [$"{replaced.Account} không còn dùng được model {replaced.OldModel}, nên phiên này dùng {replaced.NewModel}."],
         RunnerNotice.AllExhausted { Account: { } account, At: { } at } =>
             [$"Mọi tài khoản đều hết quota. {account} hồi sớm nhất lúc {ResetTime(at, now)}."],
         RunnerNotice.AllExhausted => ["Không còn tài khoản nào dùng được. Hãy làm mới quota hoặc đăng nhập lại."],
