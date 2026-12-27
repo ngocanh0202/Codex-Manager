@@ -1,0 +1,65 @@
+@using Cxm.Core.Storage
+@implements IDisposable
+
+<form class="add-account" @onsubmit="SubmitAsync">
+    <label for="account-name">@(UseCurrent ? "Đặt tên cho tài khoản đang đăng nhập" : "Đặt tên cho tài khoản")</label>
+    <input id="account-name" value="@_name" @oninput="e => _name = e.Value?.ToString() ?? string.Empty" disabled="@(_login is not null)"
+           placeholder="ví dụ: acc2" autocomplete="off" spellcheck="false" @ref="_input" />
+    @if (_error is not null)
+    {
+        <p class="problem" role="alert">@_error</p>
+    }
+    @if (_login is not null && !UseCurrent)
+    {
+        <p role="status">Hãy đăng nhập ở trang OpenAI vừa mở trong trình duyệt. Nếu trang tự chọn tài khoản cũ, hãy đăng xuất ChatGPT trước.</p>
+    }
+    <div class="row">
+        <button type="submit" class="primary" disabled="@(_login is not null)">@(UseCurrent ? "Lưu" : "Đăng nhập")</button>
+        <button type="button" @onclick="CancelAsync">Hủy</button>
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public IAccounts Accounts { get; set; } = null!;
+    [Parameter] public bool UseCurrent { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    private ElementReference _input;
+    private string _name = "";
+    private string? _error;
+    private CancellationTokenSource? _login;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await _input.FocusAsync();
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_login is not null) return;
+        _name = _name.Trim();
+        if (!AccountStore.IsValidName(_name))
+        {
+            _error = "Tên chỉ gồm chữ không dấu, số, '-' và '_', tối đa 32 ký tự, và không trùng với một lệnh của cxm.";
+            return;
+        }
+        _error = null;
+        using var login = _login = new CancellationTokenSource();
+        try
+        {
+            await Accounts.AddAsync(_name, UseCurrent, login.Token);
+            await OnClosed.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (CxmException error) { _error = error.Message; }
+        finally { _login = null; }
+    }
+
+    private async Task CancelAsync()
+    {
+        if (_login is { } login) await login.CancelAsync();
+        await OnClosed.InvokeAsync();
+    }
+
+    public void Dispose() => _login?.Cancel();
+}

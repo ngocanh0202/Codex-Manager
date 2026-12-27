@@ -11,7 +11,7 @@ namespace Cxm.Core;
 public sealed record AccountView(string Name, string? Email, bool IsActive, QuotaSnapshot? Quota);
 
 /// <summary>The one entry point for account actions, used by every user interface.</summary>
-public sealed class AccountManager
+public sealed class AccountManager : IAccounts
 {
     private readonly CxmPaths _paths;
     private readonly StateStore _state;

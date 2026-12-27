@@ -1,0 +1,139 @@
+@implements IDisposable
+
+<section class="accounts" aria-label="Tài khoản">
+    <h2>Tài khoản</h2>
+    @if (_problem is not null)
+    {
+        <p class="problem" role="alert">@_problem</p>
+    }
+    @if (_unsaved && _adding is null)
+    {
+        <div class="unsaved-login">
+            <p>Codex đang đăng nhập một tài khoản chưa được lưu ở đây.</p>
+            <button @onclick="() => _adding = true">Lưu tài khoản này</button>
+        </div>
+    }
+    <ul>
+        @foreach (var account in Accounts.Accounts)
+        {
+            <li @key="account.Name" data-account="@account.Name" class="account @(account.IsActive ? "active" : "")">
+                <div class="account-head">
+                    <strong>@account.Name</strong>
+                    @if (account.Quota?.PlanType is { } plan) { <span class="plan">@plan</span> }
+                    @if (account.IsActive) { <span class="in-use">đang dùng</span> }
+                    <span class="status @account.Quota?.Status.ToString().ToLowerInvariant()">@QuotaText.Status(account.Quota)</span>
+                </div>
+                @if (account.Email is not null) { <div class="email" title="@account.Email">@account.Email</div> }
+                @if (account.Quota?.Primary is { } primary) { <QuotaBar Window="primary" /> }
+                @if (account.Quota?.Secondary is { } secondary) { <QuotaBar Window="secondary" /> }
+                @if (_asking == (account.Name, "remove"))
+                {
+                    <p>Xóa @account.Name khỏi Codex Manager? Tài khoản OpenAI không bị ảnh hưởng.</p>
+                    <div class="row">
+                        <button class="danger" @onclick="() => RunAsync(() => Accounts.RemoveAsync(account.Name, default))">Xóa hẳn</button>
+                        <button @onclick="() => _asking = default">Hủy</button>
+                    </div>
+                }
+                else if (_asking == (account.Name, "use"))
+                {
+                    <p>Codex sẽ đóng rồi mở lại đúng phiên này bằng @account.Name. Việc đang chạy sẽ dừng.</p>
+                    <div class="row">
+                        <button class="primary" @onclick="() => UseAsync(account.Name)">Chuyển</button>
+                        <button @onclick="() => _asking = default">Hủy</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="row">
+                        @if (account.Quota?.Status == QuotaStatus.NeedsLogin)
+                        {
+                            <button disabled="@_busy" @onclick="() => RunAsync(() => Accounts.ReLoginAsync(account.Name, _closing.Token))">Đăng nhập lại</button>
+                        }
+                        @if (!account.IsActive)
+                        {
+                            <button disabled="@_busy" @onclick="() => AskUseAsync(account.Name)">Dùng</button>
+                            <button disabled="@_busy" @onclick='() => _asking = (account.Name, "remove")'>Xóa</button>
+                        }
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+    @if (Accounts.Accounts.Count == 0 && _adding is null)
+    {
+        <p class="hint">Chưa có tài khoản nào. Hãy thêm ít nhất hai tài khoản để tự chuyển khi hết quota.</p>
+    }
+    @if (_adding is { } useCurrent)
+    {
+        <AddAccountDialog Accounts="Accounts" UseCurrent="useCurrent" OnClosed="CloseAddAsync" />
+    }
+    else
+    {
+        <div class="accounts-actions row">
+            <button @onclick="() => _adding = false">Thêm tài khoản</button>
+            <button disabled="@_refreshing" @onclick="RefreshAsync">Làm mới</button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IAccounts Accounts { get; set; } = null!;
+
+    /// <summary>A Codex session is open, so switching has to reopen it.</summary>
+    [Parameter] public bool SessionOpen { get; set; }
+
+    private readonly CancellationTokenSource _closing = new();
+    private (string Name, string Action) _asking;
+    private bool? _adding; // null: closed, true: save the current Codex login, false: new login
+    private bool _busy, _refreshing, _unsaved;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Accounts.Changed += OnChanged;
+        _unsaved = await Accounts.HasUnsavedLoginAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        _unsaved = await Accounts.HasUnsavedLoginAsync();
+        StateHasChanged();
+    });
+
+    private Task AskUseAsync(string name)
+    {
+        if (!SessionOpen) return UseAsync(name);
+        _asking = (name, "use");
+        return Task.CompletedTask;
+    }
+
+    private Task UseAsync(string name) => RunAsync(async () => _problem = QuotaText.Problem(await Accounts.UseAsync(name, default)));
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        (_busy, _problem, _asking) = (true, null, default);
+        try { await action(); }
+        catch (OperationCanceledException) { }
+        catch (CxmException error) { _problem = error.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task RefreshAsync()
+    {
+        _refreshing = true;
+        try { await Accounts.RefreshAsync(default); }
+        finally { _refreshing = false; }
+    }
+
+    private async Task CloseAddAsync()
+    {
+        _adding = null;
+        _unsaved = await Accounts.HasUnsavedLoginAsync();
+    }
+
+    public void Dispose()
+    {
+        Accounts.Changed -= OnChanged;
+        _closing.Cancel();
+    }
+}
