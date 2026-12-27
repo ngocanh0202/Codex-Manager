@@ -415,6 +415,7 @@ Identifies_new_session_by_cwd_and_start_time()        // so đường dẫn khô
 Two_matching_sessions_leave_SessionId_null()
 Partial_line_is_processed_once_when_completed()
 Broken_or_unknown_lines_are_ignored()
+Usage_limit_error_in_task_complete_raises_LimitSuspected()   // fixture thật usage-limit-turn.jsonl
 Reached_type_or_100_percent_raises_LimitSuspected_once_per_turn()
 task_started_and_task_complete_track_TurnRunning()
 Resumed_session_ignores_events_written_before_start()
@@ -423,7 +424,7 @@ Session_file_can_be_read_while_codex_writes_it()
 
 - [ ] **Step 2: Viết phần thực thi**
 
-Kiểm tra file mỗi 500 ms, mở bằng `FileShare.ReadWrite | FileShare.Delete`, nhớ vị trí byte. Mã phiên là `session_meta.payload.id`, thư mục là `payload.cwd`. Quota ở `event_msg/token_count`, trường `payload.rate_limits`. Lượt kết thúc ở `task_complete`, `turn_aborted`, và dấu hiệu khác nếu Task 1 Step 6 ghi nhận. Chỉ đọc các trường này; không lưu nội dung hội thoại.
+Kiểm tra file mỗi 500 ms, mở bằng `FileShare.ReadWrite | FileShare.Delete`, nhớ vị trí byte. Mã phiên là `session_meta.payload.id`, thư mục là `payload.cwd`. Dấu hiệu chính là `task_complete.payload.error.codex_error_info` bằng `usage_limit_exceeded`; dấu hiệu phụ ở `event_msg/token_count`, trường `payload.rate_limits`. Lượt kết thúc ở `task_complete`, `turn_aborted`, và dấu hiệu khác nếu Task 1 Step 6 ghi nhận. Chỉ đọc các trường này; không lưu nội dung hội thoại.
 
 - [ ] **Step 3: Chạy `dotnet test --filter SessionWatcher`:** PASS
 - [ ] **Step 4: Commit** `feat: watch codex sessions`

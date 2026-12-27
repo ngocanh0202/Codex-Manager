@@ -126,7 +126,7 @@ Tên tài khoản không được trùng với một lệnh.
 
 ## Phát hiện hết quota
 
-1. Trong lúc Codex chạy, tool theo dõi file phiên trong `~/.codex/sessions`. File này có phần trăm đã dùng, giờ hồi và trường `rate_limit_reached_type`.
+1. Trong lúc Codex chạy, tool theo dõi file phiên trong `~/.codex/sessions`. Dấu hiệu chính là lượt kết thúc với lỗi `usage_limit_exceeded`; phần trăm đã dùng và `rate_limit_reached_type` chỉ là dấu hiệu phụ.
 2. Khi có dấu hiệu hết quota, tool hỏi lại qua `codex app-server`, hàm `account/rateLimits/read`. Chỉ chuyển khi kết quả xác nhận tài khoản không dùng tiếp được.
 3. Mức dùng 100% chưa đủ để kết luận, vì tài khoản có thể còn credit.
 4. Lỗi mạng hoặc không đọc được quota được hiện là "không rõ" và không gây chuyển.

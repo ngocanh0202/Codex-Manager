@@ -17,9 +17,15 @@ Thử trong `CODEX_HOME` riêng với hai tài khoản khác nhau: A (gói plus)
 
 ## Chưa quan sát
 
-- Dấu hiệu thật khi hết quota. Phải bổ sung trước Task 14.
 - Giao diện tương tác (TUI) khi đổi tài khoản và khi bị đóng. Các phép thử trên dùng `codex exec`. Kiểm tra ở Task 2.
 - TUI có dùng dịch vụ nền chung không. Máy đang có một `app-server --listen unix://` chạy nền.
+
+## Dấu hiệu hết quota thật (quan sát ngày 2026-12-27, gói plus)
+
+- File phiên: `event_msg/task_complete` có `error.codex_error_info = "usage_limit_exceeded"`. Codex vẫn mở.
+- `token_count.rate_limits` ngay trước đó có `primary`, `secondary` và `rate_limit_reached_type` đều **null**, nên không dùng làm dấu hiệu chính được.
+- `account/rateLimits/read`: `ordinaryUsageAllowed: false`, `usedPercent: 100`, `rateLimitReachedType: "rate_limit_reached"`.
+- Dữ liệu đã bỏ thông tin riêng nằm ở `tests/Cxm.Tests/Fixtures/`.
 
 ## Quyết định
 
@@ -35,7 +41,7 @@ Thử trong `CODEX_HOME` riêng với hai tài khoản khác nhau: A (gói plus)
 |---|---|
 | Hiển thị màu, khung, chữ tiếng Việt, đường dẫn có dấu | Đạt |
 | Shift+Enter, dán nhiều dòng, gửi câu hỏi, đổi kích thước | Đạt |
-| Tắt app rồi mở lại phiên bằng tài khoản khác (`resume <id> --no-daemon`) | Đạt, lịch sử còn và trả lời đúng |
+| Tắt app rồi mở lại phiên bằng tài khoản khác (`resume <id> --no-daemon`) | Đạt, lịch sử hiện đủ. Câu hỏi tiếp theo gặp đúng lúc tài khoản hết quota nên chưa có câu trả lời |
 | Tắt app thì Codex bên trong cũng tắt | Đạt |
 | Gõ bằng Unikey thật | **Chưa thử**, cần người dùng gõ tay |
 

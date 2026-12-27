@@ -14,10 +14,14 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Cxm.Core" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Cxm.Core\Cxm.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

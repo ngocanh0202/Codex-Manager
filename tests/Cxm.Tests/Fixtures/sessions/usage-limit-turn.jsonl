@@ -1,0 +1,4 @@
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn-fake","started_at":1798369465}}
+{"type":"turn_context","payload":{"turn_id":"turn-fake","model":"gpt-6-luna"}}
+{"type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"premium","primary":null,"secondary":null,"credits":{"has_credits":false,"unlimited":false,"balance":"0"},"plan_type":null,"rate_limit_reached_type":null}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"turn-fake","last_agent_message":null,"error":{"message":"You’ve hit your usage limit.","codex_error_info":"usage_limit_exceeded"},"duration_ms":1776}}
