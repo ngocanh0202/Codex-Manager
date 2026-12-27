@@ -62,6 +62,24 @@ public sealed class ConPtyHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Fast_input_arrives_in_order()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"cxm-order-{Guid.NewGuid():N}.txt");
+        var sent = string.Concat(Enumerable.Range(0, 1500).Select(i => (char)('a' + i * 7 % 26)));
+        await using var host = CreateHost();
+        await host.StartAsync(Launch("/q", "/k", "prompt $g"), _timeout.Token);
+        // Like a Vietnamese keyboard app: many keys at once, nobody waits for the previous one.
+        var writes = $">\"{file}\" echo {sent}\r".Select(key => host.WriteAsync(Encoding.UTF8.GetBytes([key]), _timeout.Token).AsTask()).ToList();
+        await Task.WhenAll(writes);
+        try
+        {
+            while (!File.Exists(file) || new FileInfo(file).Length < sent.Length) await Task.Delay(25, _timeout.Token);
+            Assert.Equal(sent, (await File.ReadAllTextAsync(file)).TrimEnd());
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public async Task Resize_is_visible_to_child()
     {
         await using var host = CreateHost();

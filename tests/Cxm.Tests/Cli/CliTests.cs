@@ -96,6 +96,21 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public async Task Ending_cxm_during_a_login_ends_the_login_too()
+    {
+        _fake.Script(new { loginHangs = true });
+        var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "cxm.exe"), ["add", "u1"]) { CreateNoWindow = true };
+        (info.Environment["CXM_HOME"], info.Environment["CODEX_HOME"], info.Environment["CXM_CODEX"]) = (_home.Paths.CxmHome, _home.Paths.CodexHome, Fake.Executable);
+        using var cxm = System.Diagnostics.Process.Start(info)!;
+        Fake.Entry? login = null;
+        for (var i = 0; i < 500 && login is null; i++) { await Task.Delay(20); login = _fake.Log().FirstOrDefault(entry => entry.Args is ["login"]); }
+        using var process = System.Diagnostics.Process.GetProcessById(login!.Pid);
+        cxm.Kill();
+        try { Assert.True(process.WaitForExit(3000)); }
+        finally { if (!process.HasExited) process.Kill(); }
+    }
+
+    [Fact]
     public async Task Auto_switch_resumes_in_same_console()
     {
         _home.AddAccounts("a", "b");

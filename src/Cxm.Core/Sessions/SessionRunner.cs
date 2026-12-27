@@ -82,8 +82,14 @@ public sealed class SessionRunner
 
     private async Task PrepareAccountAsync(CancellationToken ct)
     {
+        if (_state.Load().Accounts.Count == 0) return;
+        // The user may have logged in outside this tool since the last session.
+        if (!await _switcher.RecoverAsync(ct).ConfigureAwait(false))
+        {
+            Notice?.Invoke(new RunnerNotice.Blocked(SwitchResult.UnsavedLogin));
+            return;
+        }
         var state = _state.Load();
-        if (state.Accounts.Count == 0) return;
         if (state.ActiveAccount is { } active && (await ReadQuotaAsync(active, ct).ConfigureAwait(false)).Status is QuotaStatus.Available or QuotaStatus.Unknown) return;
         var selection = await _selector.NextAsync(state.ActiveAccount, ct).ConfigureAwait(false);
         if (selection.Account is null)
@@ -100,10 +106,24 @@ public sealed class SessionRunner
     private async Task<(int ExitCode, IReadOnlyList<string>? Reopen)> RunOnceAsync(string project, IReadOnlyList<string> arguments, CancellationToken ct)
     {
         var codex = await _locator.RequireAsync(ct).ConfigureAwait(false);
-        var account = _state.Load().ActiveAccount;
         var requests = Channel.CreateUnbounded<Request>();
+        // From here on switches go through this loop, so the login cannot change between reading it and starting Codex.
+        _requests = requests.Writer;
+        try { return await RunOnceAsync(codex.Executable, project, arguments, requests, ct).ConfigureAwait(false); }
+        finally
+        {
+            _requests = null;
+            requests.Writer.TryComplete();
+            while (requests.Reader.TryRead(out var left)) left.Answer?.TrySetCanceled(CancellationToken.None);
+        }
+    }
+
+    private async Task<(int ExitCode, IReadOnlyList<string>? Reopen)> RunOnceAsync(string executable, string project, IReadOnlyList<string> arguments,
+        Channel<Request> requests, CancellationToken ct)
+    {
+        var account = _switcher.CurrentAccount();
         var limitSeen = false;
-        await using var watcher = new SessionWatcher(_paths.CodexSessions, SessionDirectory(project, arguments), KnownSession(arguments), _watchInterval);
+        await using var watcher = new SessionWatcher(_paths.CodexSessions, SessionDirectory(project, arguments), KnownSession(arguments), _watchInterval, PicksSession(arguments));
         watcher.LimitSuspected += () => limitSeen = true;
         watcher.TurnEnded += () => // same thread as LimitSuspected, which comes first
         {
@@ -115,9 +135,8 @@ public sealed class SessionRunner
         await using var host = _createHost();
         if (HostChanged is { } changed)
             foreach (var handler in changed.GetInvocationList().Cast<Func<ICodexHost, Task>>()) await handler(host).ConfigureAwait(false);
-        await host.StartAsync(new CodexLaunch(codex.Executable, ResumeArguments.IsInteractive(arguments) ? InsertNoDaemon(arguments) : arguments, project, HomeVariable()), ct).ConfigureAwait(false);
+        await host.StartAsync(new CodexLaunch(executable, ResumeArguments.IsInteractive(arguments) ? InsertNoDaemon(arguments) : arguments, project, HomeVariable()), ct).ConfigureAwait(false);
         var exit = host.WaitForExitAsync(CancellationToken.None);
-        _requests = requests.Writer;
         Request? request = null;
         try
         {
@@ -143,13 +162,7 @@ public sealed class SessionRunner
                 }
             }
         }
-        finally
-        {
-            _requests = null;
-            requests.Writer.TryComplete();
-            request?.Answer?.TrySetCanceled(CancellationToken.None);
-            while (requests.Reader.TryRead(out var left)) left.Answer?.TrySetCanceled(CancellationToken.None);
-        }
+        finally { request?.Answer?.TrySetCanceled(CancellationToken.None); }
     }
 
     /// <summary>Checks everything that could go wrong while Codex is still open. Null means: leave it running.</summary>
@@ -165,7 +178,7 @@ public sealed class SessionRunner
             return null;
         }
         // Without any session yet there is nothing to resume: open a fresh one with the same options.
-        var resume = watcher.SessionId is null && !watcher.SeveralSessions
+        var resume = watcher.SessionId is null && !watcher.SeveralSessions && !PicksSession(arguments)
             ? ResumeArguments.Build(arguments, "none")?.Skip(2).ToList()
             : ResumeArguments.Build(arguments, watcher.SessionId);
         if (resume is null)
@@ -241,13 +254,17 @@ public sealed class SessionRunner
     private static string? KnownSession(IReadOnlyList<string> arguments) =>
         arguments is ["resume", var id, ..] && Guid.TryParse(id, out _) ? id : null;
 
-    private static string SessionDirectory(string project, IReadOnlyList<string> arguments)
+    /// <summary>The user chooses an old session inside Codex, so its id is unknown until that session grows.</summary>
+    private static bool PicksSession(IReadOnlyList<string> arguments) => arguments.Contains("resume") && KnownSession(arguments) is null;
+
+    /// <summary>Null when sessions of every folder are offered.</summary>
+    private static string? SessionDirectory(string project, IReadOnlyList<string> arguments)
     {
         for (var i = 0; i < arguments.Count; i++)
         {
             if (arguments[i] is "-C" or "--cd" && i + 1 < arguments.Count) return Path.GetFullPath(arguments[i + 1], project);
             if (arguments[i].StartsWith("--cd=", StringComparison.Ordinal)) return Path.GetFullPath(arguments[i][5..], project);
         }
-        return project;
+        return PicksSession(arguments) && arguments.Contains("--all") ? null : project;
     }
 }

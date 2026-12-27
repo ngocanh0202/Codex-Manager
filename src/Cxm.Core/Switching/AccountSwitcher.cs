@@ -47,8 +47,11 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         return accounts.Identity(target) is null ? SwitchResult.NeedsLogin : SwitchResult.Switched;
     }, ct);
 
-    /// <summary>Repairs the state after a crash or after Codex changed its login by itself. Call once at startup.</summary>
-    public async Task RecoverAsync(CancellationToken ct)
+    /// <summary>The saved account Codex is logged in with now, whatever the state file says.</summary>
+    public string? CurrentAccount() => AuthIdentity.TryRead(paths.CodexAuth) is { } identity ? accounts.FindByIdentity(identity) : null;
+
+    /// <summary>Repairs the state after a crash or after a login made outside this tool. False when that login was never saved here.</summary>
+    public async Task<bool> RecoverAsync(CancellationToken ct)
     {
         using var switching = await locks.AcquireAsync(CxmLock.Switch, LockTimeout, ct).ConfigureAwait(false);
         using var held = await HoldAccountsAsync(null, ct).ConfigureAwait(false);
@@ -56,9 +59,9 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
         {
             Directory.CreateDirectory(paths.CodexHome);
             AtomicFile.Copy(paths.AccountAuth(active), paths.CodexAuth);
-            return;
+            return true;
         }
-        Reconcile();
+        return Reconcile();
     }
 
     /// <summary>Saves Codex's current login to its account. False when it belongs to nobody we know.</summary>
@@ -73,7 +76,7 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
 
     private async Task<IDisposable> HoldAccountsAsync(string? target, CancellationToken ct)
     {
-        var owner = AuthIdentity.TryRead(paths.CodexAuth) is { } identity ? accounts.FindByIdentity(identity) : null;
+        var owner = CurrentAccount();
         var held = new Held();
         try
         {

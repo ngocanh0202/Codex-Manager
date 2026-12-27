@@ -33,6 +33,7 @@ internal sealed class FakeAccounts : IAccounts
 public sealed class AccountsPanelTests : BunitContext
 {
     private readonly FakeAccounts _accounts = new();
+    private bool _sessionOpen;
 
     private static QuotaSnapshot Quota(QuotaStatus status, int used) =>
         new(status, "plus", new QuotaWindow(used, 300, DateTimeOffset.Now.AddHours(1)), new QuotaWindow(14, 10080, null), null, DateTimeOffset.Now);
@@ -41,7 +42,7 @@ public sealed class AccountsPanelTests : BunitContext
     {
         _accounts.List.Add(new AccountView("acc1", "one@example.com", true, Quota(QuotaStatus.Exhausted, 100)));
         _accounts.List.Add(new AccountView("acc2", null, false, Quota(QuotaStatus.Available, 40)));
-        return Render<AccountsPanel>(p => p.Add(c => c.Accounts, _accounts).Add(c => c.SessionOpen, sessionOpen));
+        return Render<AccountsPanel>(p => p.Add(c => c.Accounts, _accounts).Add(c => c.SessionOpen, () => _sessionOpen || sessionOpen));
     }
 
     private static AngleSharp.Dom.IElement Card(IRenderedComponent<AccountsPanel> panel, string name) => panel.Find($"[data-account='{name}']");
@@ -65,6 +66,16 @@ public sealed class AccountsPanelTests : BunitContext
     [Fact]
     public void Active_account_has_no_use_or_remove_button() =>
         Assert.DoesNotContain(Card(Panel(), "acc1").QuerySelectorAll("button"), button => button.TextContent.Trim() is "Dùng" or "Xóa");
+
+    [Fact]
+    public void Session_opened_after_the_page_was_shown_still_needs_confirmation()
+    {
+        var panel = Panel();
+        _sessionOpen = true;
+        Button(Card(panel, "acc2"), "Dùng").Click();
+        Assert.Empty(_accounts.Calls);
+        Assert.Contains("Việc đang chạy sẽ dừng", Card(panel, "acc2").TextContent);
+    }
 
     [Fact]
     public void Remove_asks_for_confirmation()

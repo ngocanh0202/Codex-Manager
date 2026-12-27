@@ -86,7 +86,12 @@ public sealed class CliApp(CxmServices services, TextReader input, TextWriter ou
     {
         if (!AcceptRisk()) return 1;
         if (!useCurrent) error.WriteLine("Hãy đăng nhập ở trang OpenAI vừa mở trong trình duyệt.");
-        await services.Manager.AddAsync(name, useCurrent, ct);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        ConsoleCancelEventHandler onCancel = (_, args) => { args.Cancel = true; stop.Cancel(); };
+        Console.CancelKeyPress += onCancel;
+        try { await services.Manager.AddAsync(name, useCurrent, stop.Token); }
+        catch (OperationCanceledException) { return Print(error, "Đã hủy.", 1); }
+        finally { Console.CancelKeyPress -= onCancel; }
         return Print(output, $"Đã lưu tài khoản {name}.", 0);
     }
 

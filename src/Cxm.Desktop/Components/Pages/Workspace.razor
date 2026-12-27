@@ -7,7 +7,7 @@
 <FirstRun RiskAccepted="_riskAccepted" OnRiskAccepted="AcceptRisk" FindCodex="FindCodexAsync">
     <div class="workspace">
         <aside class="sidebar">
-            <AccountsPanel Accounts="Services.Manager" SessionOpen="_running" />
+            <AccountsPanel Accounts="Services.Manager" SessionOpen="() => Services.Runner.IsRunning" />
             <button class="open-web" @onclick="OpenWebAsync">Mở bản web</button>
         </aside>
         <main class="session">

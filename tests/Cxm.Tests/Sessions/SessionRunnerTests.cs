@@ -223,3 +223,85 @@ public sealed class SessionRunnerStartTests : SessionRunnerTestBase
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.WhenAll(one, two));
     }
 }
+
+public sealed class SessionRunnerUncertainTests : SessionRunnerTestBase
+{
+    /// <summary>What Codex writes when the user starts another conversation and it hits the limit.</summary>
+    private string WriteSession(string originator, bool limitTurn)
+    {
+        var id = Guid.NewGuid().ToString();
+        var folder = Directory.CreateDirectory(Path.Combine(_home.Paths.CodexSessions, "2026", "12", "27")).FullName;
+        var meta = System.Text.Json.JsonSerializer.Serialize(new { type = "session_meta", payload = new { id, cwd = _project, originator, thread_source = "user" } }) + "\n";
+        var turn = limitTurn ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "sessions", "usage-limit-turn.jsonl")) : "";
+        File.WriteAllText(Path.Combine(folder, $"rollout-2026-12-27T10-00-00-{id}.jsonl"), meta + turn);
+        return id;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Limit_after_starting_a_new_conversation_inside_codex_tells_the_user(bool resumed)
+    {
+        _fake.Script(new { quotas = Quotas() });
+        string[] arguments = resumed ? ["resume", WriteSession("codex-tui", false)] : [];
+        var run = Runner().RunAsync(_project, arguments, _stop.Token);
+        await Until(() => TurnsDone == 1);
+        _fake.Script(new { quotas = Quotas("plus-exhausted") });
+        WriteSession("codex-tui", true);
+        await Until(() => !_notices.IsEmpty);
+        Assert.Equal(new RunnerNotice.ManualResumeNeeded(null), Assert.Single(_notices));
+        Assert.Single(Starts());
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Session_from_another_app_picked_from_the_list_is_followed()
+    {
+        var id = WriteSession("codex_vscode", false);
+        _fake.Script(new { quotas = Quotas(), limited = new[] { "a" }, turnLengthMs = 900, picks = id });
+        var run = Runner().RunAsync(_project, ["resume"], _stop.Token);
+        await Until(() => Starts().Count == 1);
+        _fake.Script(new { quotas = Quotas("plus-exhausted") });
+        await Until(() => TurnsDone == 2);
+        Assert.Equal(["resume", id, "--no-daemon"], Starts()[1].Args);
+        Assert.Equal("b", Starts()[1].User);
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Manual_switch_while_the_picked_session_is_unknown_keeps_codex_open()
+    {
+        _fake.Script(new { quotas = Quotas() });
+        var runner = Runner();
+        var run = runner.RunAsync(_project, ["resume"], _stop.Token);
+        await Until(() => Starts().Count == 1);
+        await Assert.ThrowsAsync<CxmException>(() => runner.SwitchToAsync("b", _stop.Token));
+        Assert.Single(Starts());
+        Assert.Equal("a", _home.State.Load().ActiveAccount);
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Login_made_outside_the_tool_is_the_account_that_is_followed()
+    {
+        File.WriteAllText(_home.Paths.CodexAuth, TestHome.Auth("b"));
+        _fake.Script(new { quotas = Quotas(), limited = new[] { "b" }, turnLengthMs = 900 });
+        var run = Runner().RunAsync(_project, [], _stop.Token);
+        await Until(() => Starts().Count == 1);
+        _fake.Script(new { quotas = Quotas("plus-exhausted", "plus-exhausted") });
+        await Until(() => TurnsDone == 2);
+        Assert.Equal(["b", "c"], Starts().Select(start => start.User));
+        Assert.Equal(new RunnerNotice.Switched("b", "c", null, null, 0), Assert.Single(_notices));
+        await Stop(run);
+    }
+
+    [Fact]
+    public async Task Unsaved_login_made_outside_the_tool_is_reported_and_kept()
+    {
+        File.WriteAllText(_home.Paths.CodexAuth, TestHome.Auth("stranger"));
+        _fake.Script(new { quotas = Quotas(), exitCode = 0 });
+        await Runner().RunAsync(_project, [], _stop.Token);
+        Assert.Equal("stranger", Assert.Single(Starts()).User);
+        Assert.Equal(new RunnerNotice.Blocked(SwitchResult.UnsavedLogin), Assert.Single(_notices));
+    }
+}

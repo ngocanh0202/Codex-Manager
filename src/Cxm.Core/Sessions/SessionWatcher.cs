@@ -7,7 +7,9 @@ namespace Cxm.Core.Sessions;
 /// Follows the session file Codex writes, to know which session is open, whether a turn is running and when quota runs out.
 /// Only these facts are kept; conversation text is never stored.
 /// </summary>
-public sealed class SessionWatcher(string sessionsDirectory, string workingDirectory, string? sessionId, TimeSpan? interval = null) : IAsyncDisposable
+/// <param name="workingDirectory">Null accepts sessions of every folder.</param>
+/// <param name="picking">The user picks an old session inside Codex. It may have been made by another app, such as VS Code.</param>
+public sealed class SessionWatcher(string sessionsDirectory, string? workingDirectory, string? sessionId, TimeSpan? interval = null, bool picking = false) : IAsyncDisposable
 {
     private readonly string? _known = sessionId;
     private const int RecentFiles = 300;
@@ -33,11 +35,10 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
         {
             foreach (var path in Find())
             {
-                var tail = new Tail(path);
-                if (!IsCandidate(tail)) { _files[path] = tail; continue; }
-                foreach (var line in tail.ReadLines()) if (_known is not null) ReadModel(line);
-                tail.StartedAt = tail.Position;
-                _files[path] = tail;
+                var tail = _files[path] = new Tail(path) { Existed = true };
+                if (!IsCandidate(tail)) continue;
+                tail.StartedAt = tail.Length(); // may be in the middle of a line, if Codex was killed
+                foreach (var line in tail.ReadLines()) if (tail.SessionId == _known) ReadModel(line);
             }
         }, ct).ConfigureAwait(false);
         _loop = Task.Run(LoopAsync, CancellationToken.None);
@@ -46,9 +47,9 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
     private IEnumerable<string> Find()
     {
         if (!Directory.Exists(sessionsDirectory)) return [];
-        var pattern = _known is null ? "*.jsonl" : $"*{_known}.jsonl";
-        return new DirectoryInfo(sessionsDirectory).EnumerateFiles(pattern, SearchOption.AllDirectories)
-            .OrderByDescending(file => file.LastWriteTimeUtc).Take(RecentFiles).Select(file => file.FullName).ToList();
+        var files = new DirectoryInfo(sessionsDirectory).EnumerateFiles("*.jsonl", SearchOption.AllDirectories)
+            .OrderByDescending(file => file.LastWriteTimeUtc).Select(file => file.FullName).ToList();
+        return files.Where((path, index) => index < RecentFiles || (_known is not null && path.EndsWith(_known + ".jsonl", StringComparison.OrdinalIgnoreCase)));
     }
 
     private async Task LoopAsync()
@@ -69,14 +70,14 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
     {
         foreach (var path in Find()) if (!_files.ContainsKey(path)) _files[path] = new Tail(path);
         // Windows may report an old size for a file that is still open, so the candidates are opened to see if they grew.
-        var active = _files.Values.Where(tail => IsCandidate(tail) && tail.HasGrown()).ToList();
-        if (active.Count != 1)
-        {
-            if (active.Count > 1) (SessionId, SeveralSessions) = (null, true);
-            return;
-        }
-        SessionId = active[0].SessionId;
-        foreach (var line in active[0].ReadLines()) Process(line);
+        var active = _files.Values.Where(tail => IsCandidate(tail) && (tail.HasGrown() || tail.SessionId == _known)).ToList();
+        if (active.Count == 0) return;
+        // The user started another conversation inside Codex, or a second Codex runs in this folder. Which one is ours is then
+        // unknown, but a limit still has to be noticed.
+        if (active.Count > 1) (SessionId, SeveralSessions) = (null, true);
+        else SessionId = active[0].SessionId;
+        foreach (var tail in active)
+            foreach (var line in tail.ReadLines()) Process(line);
     }
 
     private bool IsCandidate(Tail tail)
@@ -87,11 +88,10 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
         if (Parse(line) is not { } root || Text(root, "type") != "session_meta" || !root.TryGetProperty("payload", out var meta)) return false;
         tail.SessionId = Text(meta, "id");
         if (tail.SessionId is null) return false;
-        if (_known is not null) tail.Matches = tail.SessionId == _known;
-        else
-            // VS Code, "codex exec" and Codex's own helper agents write sessions for the same folder too.
-            tail.Matches = Text(meta, "originator") is null or "codex-tui" && Text(meta, "thread_source") is null or "user"
-                && Text(meta, "cwd") is { } cwd && Normalize(cwd) == Normalize(workingDirectory);
+        // VS Code, "codex exec" and Codex's own helper agents write sessions for the same folder too.
+        tail.Matches = tail.SessionId == _known
+            || ((Text(meta, "originator") is null or "codex-tui" || (picking && tail.Existed)) && Text(meta, "thread_source") is null or "user"
+                && (workingDirectory is null || (Text(meta, "cwd") is { } cwd && Normalize(cwd) == Normalize(workingDirectory))));
         return tail.Matches.Value;
     }
 
@@ -167,6 +167,8 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
     {
         public bool? Matches { get; set; }
         public string? SessionId { get; set; }
+        /// <summary>The file was there before Codex started.</summary>
+        public bool Existed { get; init; }
         public long Position { get; private set; }
         public long StartedAt { get; set; }
 
@@ -178,6 +180,12 @@ public sealed class SessionWatcher(string sessionsDirectory, string workingDirec
             if (!File.Exists(path)) return false;
             using var stream = Open();
             return stream.Length > StartedAt;
+        }
+
+        public long Length()
+        {
+            using var stream = Open();
+            return stream.Length;
         }
 
         public string? FirstLine()

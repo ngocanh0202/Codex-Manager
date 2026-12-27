@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Cxm.Core.Terminal;
 
 namespace Cxm.Core.Codex;
 
@@ -69,6 +70,7 @@ public sealed class CodexLocator(string? overridePath, string searchPath)
 internal sealed class ChildProcess : IDisposable
 {
     public Process Process { get; }
+    private readonly KillOnCloseJob _job = new(includeChildren: false); // "codex login" may start the user's browser
     private ChildProcess(Process process) => Process = process;
 
     public static ChildProcess Start(string executable, string? codexHome, params string[] arguments)
@@ -86,7 +88,10 @@ internal sealed class ChildProcess : IDisposable
         var process = Process.Start(info) ?? throw new InvalidOperationException("The process did not start.");
         process.ErrorDataReceived += static (_, _) => { }; // drained so it cannot block, never logged: it may hold secrets
         process.BeginErrorReadLine();
-        return new ChildProcess(process);
+        var child = new ChildProcess(process);
+        try { child._job.Add(process.Handle); }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException) { /* it has already ended */ }
+        return child;
     }
 
     public void Dispose()
@@ -101,5 +106,6 @@ internal sealed class ChildProcess : IDisposable
         }
         catch (Exception error) when (error is InvalidOperationException or Win32Exception) { }
         Process.Dispose();
+        _job.Dispose();
     }
 }

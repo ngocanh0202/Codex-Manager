@@ -82,7 +82,13 @@ int Interactive()
     var user = User();
     var directory = Path.Combine(home, "sessions", "2026", "12", "27");
     Directory.CreateDirectory(directory);
-    var resumed = args is ["resume", { } known, ..] ? known : null;
+    var resumed = args is ["resume", { } known, ..] && !known.StartsWith('-') ? known : null;
+    if (args.FirstOrDefault() == "resume" && resumed is null)
+    {
+        // The session list: the test decides which one the user picks, if any.
+        if (script["picks"]?.GetValue<string>() is not { } picked) { Console.WriteLine("picking"); Thread.Sleep(Timeout.Infinite); return 0; }
+        resumed = picked;
+    }
     var id = resumed ?? Guid.NewGuid().ToString();
     var file = Directory.GetFiles(directory, $"*{id}.jsonl").FirstOrDefault() ?? Path.Combine(directory, $"rollout-{DateTime.Now:yyyy-MM-ddTHH-mm-ss}-{id}.jsonl");
     if (resumed is null) Append(file, new JsonObject { ["type"] = "session_meta", ["payload"] = new JsonObject { ["id"] = id, ["cwd"] = Environment.CurrentDirectory, ["originator"] = "codex-tui", ["thread_source"] = "user" } });

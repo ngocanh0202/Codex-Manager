@@ -2,7 +2,7 @@
 @inject SessionRunner Runner
 
 <main class="web-page">
-    <AccountsPanel Accounts="Accounts" SessionOpen="Runner.IsRunning" />
+    <AccountsPanel Accounts="Accounts" SessionOpen="() => Runner.IsRunning" />
 </main>
 
 @code {

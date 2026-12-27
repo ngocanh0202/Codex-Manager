@@ -60,6 +60,28 @@ public sealed class AccountManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Startup_deletes_login_folders_left_by_a_crash_but_not_one_in_use()
+    {
+        var stale = Directory.CreateDirectory(Path.Combine(_home.Paths.TempDirectory, Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(Path.Combine(stale, "auth.json"), TestHome.Auth("left"));
+        _fake.Script(new { loginHangs = true });
+        using var stop = new CancellationTokenSource();
+        var adding = _manager.AddAsync("moi", false, stop.Token);
+        while (!_fake.Log().Any(entry => entry.Args is ["login"])) await Task.Delay(20);
+        var used = _fake.Log().Single(entry => entry.Args is ["login"]).Home;
+        try
+        {
+            await _manager.InitializeAsync(default);
+            Assert.Equal([used], Directory.GetDirectories(_home.Paths.TempDirectory));
+        }
+        finally
+        {
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => adding);
+        }
+    }
+
+    [Fact]
     public async Task Use_and_remove()
     {
         _home.AddAccounts("a", "b");

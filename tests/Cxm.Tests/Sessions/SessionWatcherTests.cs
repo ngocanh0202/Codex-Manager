@@ -73,7 +73,7 @@ public sealed class SessionWatcherTests : IDisposable
     }
 
     [Fact]
-    public async Task Two_matching_sessions_leave_SessionId_null()
+    public async Task Two_matching_sessions_leave_SessionId_null_but_still_report_the_limit()
     {
         await using var watcher = Watch();
         await watcher.StartAsync(default);
@@ -81,9 +81,9 @@ public sealed class SessionWatcherTests : IDisposable
         await Until(() => watcher.SessionId == "one");
         using var two = Open("two"); Write(two, Meta("two"));
         await Until(() => watcher.SessionId is null);
-        Write(one, RealLimitTurn);
-        await Settle();
-        Assert.Equal(0, _limits);
+        Write(two, RealLimitTurn);
+        await Until(() => _limits == 1);
+        Assert.True(watcher.SeveralSessions);
     }
 
     [Fact]
@@ -98,6 +98,29 @@ public sealed class SessionWatcherTests : IDisposable
         Write(old, Started);
         await Until(() => watcher.SessionId == "old" && watcher.TurnRunning);
         Assert.Equal(0, _limits);
+    }
+
+    [Fact]
+    public async Task New_session_started_inside_a_resumed_one_makes_the_id_uncertain_and_reports_the_limit()
+    {
+        using var file = Open("known"); Write(file, Meta("known") + Completed);
+        await using var watcher = Watch("known");
+        await watcher.StartAsync(default);
+        using var fresh = Open("fresh"); Write(fresh, Meta("fresh") + RealLimitTurn);
+        await Until(() => _limits == 1);
+        Assert.Null(watcher.SessionId);
+        Assert.True(watcher.SeveralSessions);
+    }
+
+    [Fact]
+    public async Task Old_session_cut_off_in_the_middle_of_a_line_does_not_count_as_growing()
+    {
+        using var old = Open("old"); Write(old, Meta("old") + Started + Completed[..20]);
+        await using var watcher = Watch();
+        await watcher.StartAsync(default);
+        using var mine = Open("mine"); Write(mine, Meta("mine") + RealLimitTurn);
+        await Until(() => _limits == 1);
+        Assert.Equal("mine", watcher.SessionId);
     }
 
     [Fact]
@@ -182,7 +205,7 @@ public sealed class SessionWatcherTests : IDisposable
         Assert.Equal("known", watcher.SessionId);
         await Settle();
         Assert.Equal(0, _limits);
-        using var same = Open("other"); Write(same, Meta("other"));
+        using var vscode = Open("other"); Write(vscode, Meta("other", originator: "codex_vscode") + Started);
         Write(file, RealLimitTurn);
         await Until(() => _limits == 1);
         Assert.Equal("known", watcher.SessionId);

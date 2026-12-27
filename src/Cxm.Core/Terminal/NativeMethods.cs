@@ -12,6 +12,7 @@ internal static class NativeMethods
     public const nuint ProcThreadAttributePseudoConsole = 0x20016;
     public const int JobObjectExtendedLimitInformation = 9;
     public const uint JobObjectLimitKillOnJobClose = 0x2000;
+    public const uint JobObjectLimitSilentBreakawayOk = 0x1000;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Coord { public short X, Y; }

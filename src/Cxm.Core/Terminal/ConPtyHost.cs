@@ -20,6 +20,9 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
     /// <summary>Raw terminal output. Raised on a background thread; the memory is only valid during the call.</summary>
     public event Action<ReadOnlyMemory<byte>>? Output;
 
+    private readonly Lock _writeGate = new();
+    private Task _lastWrite = Task.CompletedTask;
+
     public int? ProcessId { get; private set; }
 
     public Task StartAsync(CodexLaunch launch, CancellationToken ct)
@@ -150,8 +153,15 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
         registration.Unregister(null);
     }
 
-    public async ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
+    /// <summary>Data arrives in the order of the calls, even when nobody waits for the previous one.</summary>
+    public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
     {
+        lock (_writeGate) return new ValueTask(_lastWrite = WriteAfterAsync(_lastWrite, data, ct));
+    }
+
+    private async Task WriteAfterAsync(Task previous, ReadOnlyMemory<byte> data, CancellationToken ct)
+    {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var input = _input;
         if (input is null) return;
         try { await input.WriteAsync(data, ct).ConfigureAwait(false); }

@@ -79,8 +79,8 @@
 @code {
     [Parameter, EditorRequired] public IAccounts Accounts { get; set; } = null!;
 
-    /// <summary>A Codex session is open, so switching has to reopen it.</summary>
-    [Parameter] public bool SessionOpen { get; set; }
+    /// <summary>True while a Codex session is open, so switching has to reopen it. Asked at the moment of the click.</summary>
+    [Parameter] public Func<bool> SessionOpen { get; set; } = () => false;
 
     private readonly CancellationTokenSource _closing = new();
     private (string Name, string Action) _asking;
@@ -102,7 +102,7 @@
 
     private Task AskUseAsync(string name)
     {
-        if (!SessionOpen) return UseAsync(name);
+        if (!SessionOpen()) return UseAsync(name);
         _asking = (name, "use");
         return Task.CompletedTask;
     }

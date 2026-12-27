@@ -48,7 +48,9 @@ public sealed class CodexLogin(CxmPaths paths, AccountStore accounts, StateStore
     {
         var codex = await locator.RequireAsync(ct).ConfigureAwait(false);
         paths.EnsureHome();
-        var home = Path.Combine(paths.TempDirectory, Guid.NewGuid().ToString("N"));
+        var id = Guid.NewGuid().ToString("N");
+        var home = Path.Combine(paths.TempDirectory, id);
+        using var inUse = await locks.AcquireAsync(LockName(id), TimeSpan.Zero, ct).ConfigureAwait(false);
         AccountStore.PrepareHome(home);
         try
         {
@@ -62,6 +64,29 @@ public sealed class CodexLogin(CxmPaths paths, AccountStore accounts, StateStore
             await save(Path.Combine(home, "auth.json")).ConfigureAwait(false);
         }
         finally { Directory.Delete(home, recursive: true); }
+    }
+
+    private static string LockName(string id) => "login-" + id;
+
+    /// <summary>Deletes logins that were interrupted by a crash. One that is running in another window is left alone.</summary>
+    public async Task CleanUpAsync(CancellationToken ct)
+    {
+        if (Directory.Exists(paths.TempDirectory))
+            foreach (var home in Directory.GetDirectories(paths.TempDirectory))
+            {
+                try
+                {
+                    using var unused = await locks.AcquireAsync(LockName(Path.GetFileName(home)), TimeSpan.Zero, ct).ConfigureAwait(false);
+                    if (Directory.Exists(home)) Directory.Delete(home, recursive: true);
+                }
+                catch (Exception error) when (error is CxmException or IOException or UnauthorizedAccessException) { /* in use */ }
+            }
+        if (!Directory.Exists(paths.LocksDirectory)) return;
+        foreach (var file in Directory.GetFiles(paths.LocksDirectory, LockName("*.lock")))
+        {
+            try { File.Delete(file); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* in use */ }
+        }
     }
 }
 

@@ -12,7 +12,7 @@ Cần Windows 10 (1809) trở lên, bản 64-bit, và [Codex CLI](https://develo
 
 1. Tải `CodexManager-Setup-…-x64.exe` ở trang [Releases](https://github.com/ngocanh0202/Codex-Manager/releases).
 2. Mở file vừa tải. Bộ cài không cần quyền quản trị.
-3. Mở **Codex Manager**, thêm tài khoản, chọn thư mục dự án rồi bấm mở Codex.
+3. Mở **Codex Manager**, thêm tài khoản, chọn thư mục dự án rồi bấm **Phiên mới**.
 
 Bộ cài chưa có chữ ký số nên Windows SmartScreen có thể cảnh báo. Trước khi chọn **More info → Run anyway**, hãy so mã của file với `SHA256SUMS.txt` ở cùng trang tải:
 
@@ -25,6 +25,7 @@ Get-FileHash .\CodexManager-Setup-0.1.0-x64.exe
 - App đọc quota từ chính Codex trên máy, và chỉ chuyển khi Codex báo đã hết quota.
 - Sau khi chuyển, cuộc trò chuyện được mở lại. App **không tự gửi lại** câu lệnh bị dừng; bạn gửi lại khi muốn.
 - Nếu tài khoản mới không có model đang dùng, app mở bằng model mặc định của tài khoản đó và báo cho bạn.
+- Nếu bạn dùng `/new` trong Codex, hoặc mở thêm một Codex khác ở cùng thư mục, app không chắc phải mở lại cuộc trò chuyện nào. Khi đó app báo hết quota để bạn tự chuyển, không tự chuyển.
 - Khi mọi tài khoản đều hết quota, app cho biết tài khoản nào hồi sớm nhất.
 - Các cửa sổ Codex mở ngoài app vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng.
 

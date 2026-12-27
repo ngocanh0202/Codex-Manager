@@ -49,6 +49,7 @@ public sealed class AccountManager : IAccounts
 
     public async Task InitializeAsync(CancellationToken ct)
     {
+        await _login.CleanUpAsync(ct).ConfigureAwait(false);
         await _switcher.RecoverAsync(ct).ConfigureAwait(false);
         Changed?.Invoke();
     }
