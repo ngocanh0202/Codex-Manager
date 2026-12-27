@@ -85,7 +85,7 @@ int Interactive()
     var resumed = args is ["resume", { } known, ..] ? known : null;
     var id = resumed ?? Guid.NewGuid().ToString();
     var file = Directory.GetFiles(directory, $"*{id}.jsonl").FirstOrDefault() ?? Path.Combine(directory, $"rollout-{DateTime.Now:yyyy-MM-ddTHH-mm-ss}-{id}.jsonl");
-    if (resumed is null) Append(file, new JsonObject { ["type"] = "session_meta", ["payload"] = new JsonObject { ["id"] = id, ["cwd"] = Environment.CurrentDirectory } });
+    if (resumed is null) Append(file, new JsonObject { ["type"] = "session_meta", ["payload"] = new JsonObject { ["id"] = id, ["cwd"] = Environment.CurrentDirectory, ["originator"] = "codex-tui", ["thread_source"] = "user" } });
 
     var turn = Guid.NewGuid().ToString();
     var modelAt = Array.IndexOf(args, "-m");
