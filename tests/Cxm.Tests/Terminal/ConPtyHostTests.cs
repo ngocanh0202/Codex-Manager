@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Cxm.Core.Codex;
 using Cxm.Core.Sessions;
 using Cxm.Core.Terminal;
 

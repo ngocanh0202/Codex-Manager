@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Cxm.Tests.Terminal;
+namespace Cxm.Core.Codex;
 
 internal static class ParentProcess
 {
