@@ -28,6 +28,6 @@
     <!-- Raises ASP.NET Core packages above MAUI's 10.0.0 floor, which has GHSA-rqwp-67g9-2w53. -->
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
-    <ProjectReference Include="..\Cxm.UI\Cxm.UI.csproj" />
+    <ProjectReference Include="..\Cxm.Web\Cxm.Web.csproj" />
   </ItemGroup>
 </Project>

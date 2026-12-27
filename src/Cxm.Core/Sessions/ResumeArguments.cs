@@ -22,13 +22,16 @@ public static class ResumeArguments
     private static readonly HashSet<string> OtherCommands =
         ["exec", "e", "review", "login", "logout", "mcp", "app-server", "apply", "a", "cloud", "sandbox", "debug", "doctor", "fork", "features", "completion", "update"];
 
+    /// <summary>False for commands like "codex exec", which this tool only passes on.</summary>
+    public static bool IsInteractive(IReadOnlyList<string> arguments) => arguments.Count == 0 || !OtherCommands.Contains(arguments[0]);
+
     /// <summary>
     /// Null when the session cannot be reopened safely. An unknown option is never dropped silently,
     /// because it could be the one that restricts what Codex may do.
     /// </summary>
     public static IReadOnlyList<string>? Build(IReadOnlyList<string> original, string? sessionId)
     {
-        if (sessionId is null || (original.Count > 0 && OtherCommands.Contains(original[0]))) return null;
+        if (sessionId is null || !IsInteractive(original)) return null;
         List<string> result = ["resume", sessionId];
         for (var i = original is ["resume", ..] ? 1 : 0; i < original.Count; i++)
         {

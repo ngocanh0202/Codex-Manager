@@ -42,3 +42,4 @@ button.danger { color: var(--bad); border-color: var(--bad); }
 .first-run code { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-family: "Cascadia Mono", Consolas, monospace; user-select: all; }
 .notice { display: flex; gap: 12px; align-items: start; justify-content: space-between; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--panel); }
 .notice.attention { border-left-color: var(--warn); }
+.web-page { max-width: 560px; margin: 0 auto; padding: 32px 16px; }

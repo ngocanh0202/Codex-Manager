@@ -8,6 +8,7 @@
     <div class="workspace">
         <aside class="sidebar">
             <AccountsPanel Accounts="Services.Manager" SessionOpen="_running" />
+            <button class="open-web" @onclick="OpenWebAsync">Mở bản web</button>
         </aside>
         <main class="session">
             <div class="toolbar">
@@ -47,6 +48,7 @@
 
     private readonly CancellationTokenSource _closing = new();
     private TerminalPane? _pane;
+    private RunningWeb? _web;
     private IReadOnlyList<string> _recent = [];
     private string? _project, _ended;
     private bool _riskAccepted, _running;
@@ -122,6 +124,16 @@
         finally { _running = false; }
     }
 
+    private async Task OpenWebAsync()
+    {
+        try
+        {
+            _web ??= await WebHost.StartAsync(Services.Manager, Services.Runner, _closing.Token);
+            _web.OpenBrowser();
+        }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { _notice = new RunnerNotice.Failed("Không mở được bản web."); }
+    }
+
     private void OnNotice(RunnerNotice notice) => _ = InvokeAsync(() => { _notice = notice; StateHasChanged(); });
 
     private Task OnHostChanged(ICodexHost host) => InvokeAsync(() => _pane!.AttachAsync((ConPtyHost)host));
@@ -131,5 +143,6 @@
         Services.Runner.Notice -= OnNotice;
         Services.Runner.HostChanged -= OnHostChanged;
         await _closing.CancelAsync();
+        if (_web is not null) await _web.DisposeAsync();
     }
 }

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(CxmTargetFramework)</TargetFramework>
+    <AssemblyName>cxm</AssemblyName>
+    <RootNamespace>Cxm.Cli</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Cxm.Web\Cxm.Web.csproj" />
+  </ItemGroup>
+</Project>

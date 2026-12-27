@@ -115,7 +115,7 @@ public sealed class SessionRunner
         await using var host = _createHost();
         if (HostChanged is { } changed)
             foreach (var handler in changed.GetInvocationList().Cast<Func<ICodexHost, Task>>()) await handler(host).ConfigureAwait(false);
-        await host.StartAsync(new CodexLaunch(codex.Executable, [.. arguments, "--no-daemon"], project, HomeVariable()), ct).ConfigureAwait(false);
+        await host.StartAsync(new CodexLaunch(codex.Executable, ResumeArguments.IsInteractive(arguments) ? InsertNoDaemon(arguments) : arguments, project, HomeVariable()), ct).ConfigureAwait(false);
         var exit = host.WaitForExitAsync(CancellationToken.None);
         _requests = requests.Writer;
         Request? request = null;
@@ -221,6 +221,15 @@ public sealed class SessionRunner
         var snapshot = await _quota.ReadAsync(account, ct).ConfigureAwait(false);
         QuotaRead?.Invoke(account, snapshot);
         return snapshot;
+    }
+
+    // Before "--", because everything after it is the prompt.
+    private static List<string> InsertNoDaemon(IReadOnlyList<string> arguments)
+    {
+        var result = arguments.ToList();
+        var end = result.IndexOf("--");
+        result.Insert(end < 0 ? result.Count : end, "--no-daemon");
+        return result;
     }
 
     private Dictionary<string, string>? HomeVariable()

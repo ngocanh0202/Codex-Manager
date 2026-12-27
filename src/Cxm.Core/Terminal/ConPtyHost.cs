@@ -13,7 +13,7 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
     private readonly TaskCompletionSource<int> _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Coord _size = ToCoord(columns, rows);
     private nint _console;
-    private nint _job;
+    private KillOnCloseJob? _job;
     private FileStream? _input;
     private bool _started;
 
@@ -46,14 +46,14 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
             SafeProcessHandle process;
             try
             {
-                _job = CreateKillOnCloseJob();
+                _job = new KillOnCloseJob();
                 process = CreateProcess(launch);
             }
             catch
             {
                 CloseConsole();
                 output.Dispose();
-                CloseJob();
+                _job?.Dispose();
                 throw;
             }
 
@@ -87,7 +87,7 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
             var process = new SafeProcessHandle(info.Process, ownsHandle: true);
             try
             {
-                Check(AssignProcessToJobObject(_job, info.Process));
+                _job!.Add(info.Process);
                 if (ResumeThread(info.Thread) == uint.MaxValue) throw new Win32Exception();
             }
             catch
@@ -106,17 +106,6 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
             if (initialized) DeleteProcThreadAttributeList(list);
             Marshal.FreeHGlobal(list);
         }
-    }
-
-    private static nint CreateKillOnCloseJob()
-    {
-        var job = CreateJobObjectW(0, 0);
-        if (job == 0) throw new Win32Exception();
-        var limits = new ExtendedLimits { Basic = { LimitFlags = JobObjectLimitKillOnJobClose } };
-        if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref limits, Marshal.SizeOf<ExtendedLimits>())) return job;
-        var error = new Win32Exception();
-        CloseHandle(job);
-        throw error;
     }
 
     private void ReadOutput(FileStream output)
@@ -144,7 +133,7 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
                 // Closing the console flushes what is left, so the reader sees the last output before it ends.
                 await Task.Run(CloseConsole).ConfigureAwait(false);
                 await reader.ConfigureAwait(false);
-                lock (_gate) CloseJob();
+                _job!.Dispose();
                 _exited.TrySetResult(exitCode);
             }
         }
@@ -185,7 +174,7 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
         lock (_gate)
         {
             if (ProcessId is null) return;
-            if (_job != 0) TerminateJobObject(_job, 1);
+            _job?.Terminate();
         }
         await _exited.Task.WaitAsync(ct).ConfigureAwait(false);
     }
@@ -204,13 +193,6 @@ public sealed class ConPtyHost(int columns, int rows) : ICodexHost
         // Outside the lock: closing may wait for pending output, whose handler may call Resize.
         if (console != 0) ClosePseudoConsole(console);
         input?.Dispose();
-    }
-
-    private void CloseJob()
-    {
-        if (_job == 0) return;
-        CloseHandle(_job);
-        _job = 0;
     }
 
     private static Coord ToCoord(int columns, int rows) => new()

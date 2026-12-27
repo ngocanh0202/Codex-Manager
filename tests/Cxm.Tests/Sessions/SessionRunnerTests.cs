@@ -8,15 +8,15 @@ using Cxm.Core.Terminal;
 
 namespace Cxm.Tests.Sessions;
 
-public sealed class SessionRunnerTests : IDisposable
+public abstract class SessionRunnerTestBase : IDisposable
 {
-    private readonly TestHome _home = new();
-    private readonly Fake _fake;
-    private readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(40));
-    private readonly ConcurrentQueue<RunnerNotice> _notices = new();
-    private readonly string _project;
+    protected readonly TestHome _home = new();
+    protected readonly Fake _fake;
+    protected readonly CancellationTokenSource _stop = new(TimeSpan.FromSeconds(40));
+    protected readonly ConcurrentQueue<RunnerNotice> _notices = new();
+    protected readonly string _project;
 
-    public SessionRunnerTests()
+    protected SessionRunnerTestBase()
     {
         _fake = new Fake(_home);
         _project = Directory.CreateDirectory(Path.Combine(_home.Root, "Dự án")).FullName;
@@ -27,22 +27,22 @@ public sealed class SessionRunnerTests : IDisposable
 
     private sealed class NoProcesses(int count) : Cxm.Core.Codex.ICodexProcesses { public int CountOthers(int? ownRootPid) => count; }
 
-    private SessionRunner Runner(int others = 0)
+    protected SessionRunner Runner(int others = 0)
     {
         var services = CxmServices.Create(_home.Paths, Fake.Locator, () => new ConPtyHost(80, 25), new NoProcesses(others), TimeSpan.FromMilliseconds(50));
         services.Runner.Notice += _notices.Enqueue;
         return services.Runner;
     }
 
-    private static object Quotas(string a = "plus-available", string b = "plus-available", string c = "plus-available") =>
+    protected static object Quotas(string a = "plus-available", string b = "plus-available", string c = "plus-available") =>
         new { a = Q(a), b = Q(b), c = Q(c) };
     private static System.Text.Json.Nodes.JsonNode Q(string name) => name.Contains('-') ? Fake.Quota(name) : name;
 
     /// <summary>Every interactive Codex start, in order.</summary>
-    private List<Fake.Entry> Starts() => [.. _fake.Log().Where(entry => entry.Event == "start" && entry.Args is not ["app-server"])];
-    private int TurnsDone => _fake.Log().Count(entry => entry.Event == "turn-done");
+    protected List<Fake.Entry> Starts() => [.. _fake.Log().Where(entry => entry.Event == "start" && entry.Args is not ["app-server"])];
+    protected int TurnsDone => _fake.Log().Count(entry => entry.Event == "turn-done");
 
-    private async Task Until(Func<bool> condition)
+    protected async Task Until(Func<bool> condition)
     {
         while (!condition())
         {
@@ -51,9 +51,9 @@ public sealed class SessionRunnerTests : IDisposable
         }
     }
 
-    private string SessionId() => Path.GetFileNameWithoutExtension(Directory.GetFiles(_home.Paths.CodexSessions, "*.jsonl", SearchOption.AllDirectories).Single())[^36..];
+    protected string SessionId() => Path.GetFileNameWithoutExtension(Directory.GetFiles(_home.Paths.CodexSessions, "*.jsonl", SearchOption.AllDirectories).Single())[^36..];
 
-    private async Task Stop(Task run)
+    protected async Task Stop(Task run)
     {
         _stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
@@ -61,7 +61,7 @@ public sealed class SessionRunnerTests : IDisposable
     }
 
     /// <summary>"a" has quota when Codex opens and runs out during the first turn.</summary>
-    private async Task<Task<int>> StartThenExhaustA(SessionRunner runner, object after, params string[] arguments)
+    protected async Task<Task<int>> StartThenExhaustA(SessionRunner runner, object after, params string[] arguments)
     {
         _fake.Script(new { quotas = Quotas(), limited = new[] { "a" }, turnLengthMs = 900 });
         var run = runner.RunAsync(_project, arguments, _stop.Token);
@@ -69,7 +69,10 @@ public sealed class SessionRunnerTests : IDisposable
         _fake.Script(after);
         return run;
     }
+}
 
+public sealed class SessionRunnerSwitchTests : SessionRunnerTestBase
+{
     [Fact]
     public async Task Exhausted_account_switches_and_resumes_same_session()
     {
@@ -130,7 +133,10 @@ public sealed class SessionRunnerTests : IDisposable
         Assert.False(codex.HasExited);
         await Stop(run);
     }
+}
 
+public sealed class SessionRunnerStartTests : SessionRunnerTestBase
+{
     [Fact]
     public async Task Exhausted_at_startup_switches_before_launch()
     {
