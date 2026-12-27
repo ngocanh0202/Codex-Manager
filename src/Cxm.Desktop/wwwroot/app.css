@@ -1,0 +1,7 @@
+html, body, #app { height: 100%; margin: 0; }
+body { font-family: "Segoe UI", sans-serif; background: #111827; color: #e5e7eb; }
+#blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 12px; background: #7f1d1d; }
+.dev { display: flex; flex-direction: column; height: 100%; }
+.dev form { display: flex; gap: 8px; padding: 8px; }
+.dev input { flex: 1; }
+.terminal-pane { flex: 1; min-height: 0; padding: 4px; }

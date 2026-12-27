@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <TargetFrameworks>$(CxmTargetFramework)</TargetFrameworks>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Cxm.Desktop</RootNamespace>
+    <AssemblyName>CodexManager</AssemblyName>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <EnableDefaultCssItems>false</EnableDefaultCssItems>
+    <MauiXamlInflator>SourceGen</MauiXamlInflator>
+    <ApplicationTitle>Codex Manager</ApplicationTitle>
+    <ApplicationId>io.github.codexmanager</ApplicationId>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#1F2937" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#1F2937" BaseSize="128,128" />
+    <MauiFont Include="Resources\Fonts\*" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+    <!-- Raises ASP.NET Core packages above MAUI's 10.0.0 floor, which has GHSA-rqwp-67g9-2w53. -->
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+    <ProjectReference Include="..\Cxm.Core\Cxm.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,91 @@
+@using System.Threading.Channels
+@using Cxm.Core.Terminal
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+<div class="terminal-pane" @ref="_element"></div>
+
+@code {
+    private sealed record Created(int Id, int Columns, int Rows);
+
+    private readonly Channel<byte[]> _output = Channel.CreateUnbounded<byte[]>(new() { SingleReader = true });
+    private readonly CancellationTokenSource _stop = new();
+    private ElementReference _element;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<TerminalPane>? _self;
+    private ConPtyHost? _host;
+    private int _id;
+
+    public int Columns { get; private set; } = 120;
+    public int Rows { get; private set; } = 30;
+
+    /// <summary>Raised once the terminal has a size and can show output.</summary>
+    [Parameter] public EventCallback OnReady { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _module = await Js.InvokeAsync<IJSObjectReference>("import", "./js/terminal.js");
+        _self = DotNetObjectReference.Create(this);
+        var created = await _module.InvokeAsync<Created>("create", _element, _self);
+        (_id, Columns, Rows) = (created.Id, created.Columns, created.Rows);
+        _ = PumpAsync();
+        await OnReady.InvokeAsync();
+    }
+
+    /// <summary>Shows a host that has not been started yet, replacing the previous one.</summary>
+    public async Task AttachAsync(ConPtyHost host)
+    {
+        if (_host is not null) _host.Output -= Enqueue;
+        await _module!.InvokeVoidAsync("reset", _id);
+        _host = host;
+        host.Resize(Columns, Rows);
+        host.Output += Enqueue;
+        await _module!.InvokeVoidAsync("focus", _id);
+    }
+
+    private void Enqueue(ReadOnlyMemory<byte> data) => _output.Writer.TryWrite(data.ToArray());
+
+    private async Task PumpAsync()
+    {
+        try
+        {
+            while (await _output.Reader.WaitToReadAsync(_stop.Token))
+            {
+                await Task.Delay(16, _stop.Token);
+                using var batch = new MemoryStream();
+                while (batch.Length < 256 * 1024 && _output.Reader.TryRead(out var part)) batch.Write(part);
+                var text = Convert.ToBase64String(batch.GetBuffer(), 0, (int)batch.Length);
+                await InvokeAsync(() => _module!.InvokeVoidAsync("write", _stop.Token, _id, text).AsTask());
+            }
+        }
+        catch (Exception error) when (error is OperationCanceledException or JSDisconnectedException or ObjectDisposedException) { }
+    }
+
+    [JSInvokable]
+    public async Task OnInput(string base64)
+    {
+        if (_host is { } host) await host.WriteAsync(Convert.FromBase64String(base64), _stop.Token);
+    }
+
+    [JSInvokable]
+    public void OnResize(int columns, int rows)
+    {
+        (Columns, Rows) = (columns, rows);
+        _host?.Resize(columns, rows);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_host is not null) _host.Output -= Enqueue;
+        await _stop.CancelAsync();
+        _self?.Dispose();
+        try
+        {
+            if (_module is null) return;
+            await _module.InvokeVoidAsync("dispose", _id);
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

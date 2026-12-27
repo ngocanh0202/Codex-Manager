@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cxm.Core/Cxm.Core.csproj" />
+    <Project Path="src/Cxm.Desktop/Cxm.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cxm.Tests/Cxm.Tests.csproj" />
+  </Folder>
+</Solution>

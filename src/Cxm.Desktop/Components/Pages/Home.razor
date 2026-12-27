@@ -1,0 +1,41 @@
+@page "/"
+@using Cxm.Core.Sessions
+@using Cxm.Core.Terminal
+@implements IAsyncDisposable
+
+@* Temporary spike page; Task 11 replaces it with the real workspace. *@
+<div class="dev">
+    <form @onsubmit="RunAsync">
+        <input @bind="_project" aria-label="Dự án" />
+        <input @bind="_arguments" aria-label="Tham số" />
+        <button type="submit">Chạy</button><span>@_status</span>
+    </form>
+    <TerminalPane @ref="_pane" OnReady="AutoRunAsync" />
+</div>
+
+@code {
+    private TerminalPane _pane = null!;
+    private ConPtyHost? _host;
+    private string _project = Environment.GetEnvironmentVariable("CXM_DEV_PROJECT") ?? Environment.CurrentDirectory;
+    private string _arguments = Environment.GetEnvironmentVariable("CXM_DEV_ARGS") ?? "";
+    private string _status = "";
+
+    private Task AutoRunAsync() =>
+        Environment.GetEnvironmentVariable("CXM_DEV_PROJECT") is null ? Task.CompletedTask : RunAsync();
+
+    private async Task RunAsync()
+    {
+        if (_host is not null) await _host.DisposeAsync();
+        var host = _host = new ConPtyHost(_pane.Columns, _pane.Rows);
+        await _pane.AttachAsync(host);
+        try
+        {
+            var executable = Environment.GetEnvironmentVariable("CXM_DEV_CODEX") ?? throw new InvalidOperationException("CXM_DEV_CODEX chưa đặt");
+            await host.StartAsync(new CodexLaunch(executable, _arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries), _project), default);
+            _status = $"PID {host.ProcessId}";
+        }
+        catch (Exception error) { _status = error.Message; }
+    }
+
+    public async ValueTask DisposeAsync() { if (_host is not null) await _host.DisposeAsync(); }
+}
