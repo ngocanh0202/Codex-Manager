@@ -11,5 +11,6 @@
   <ItemGroup>
     <EmbeddedResource Include="$(PkgMicrosoft_AspNetCore_App_Internal_Assets)\_framework\blazor.web.js" LogicalName="blazor.web.js" />
     <EmbeddedResource Include="..\Cxm.UI\wwwroot\cxm.css" LogicalName="cxm.css" />
+    <EmbeddedResource Include="..\Cxm.UI\wwwroot\icon.svg" LogicalName="icon.svg" />
   </ItemGroup>
 </Project>

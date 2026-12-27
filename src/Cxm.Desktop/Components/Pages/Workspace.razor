@@ -3,12 +3,14 @@
 @inject CxmServices Services
 @inject FolderPicker Picker
 @inject TerminalSize Size
+@inject Cxm.Core.Updates.IAppUpdater Updater
 
 <FirstRun RiskAccepted="_riskAccepted" OnRiskAccepted="AcceptRisk" FindCodex="FindCodexAsync">
     <div class="workspace">
         <aside class="sidebar">
             <AccountsPanel Accounts="Services.Manager" SessionOpen="() => Services.Runner.IsRunning" />
             <button class="open-web" @onclick="OpenWebAsync">Mở bản web</button>
+            <UpdateBar Updater="Updater" SessionOpen="() => Services.Runner.IsRunning" Install="UpdateInstaller.RunAsync" />
         </aside>
         <main class="session">
             <div class="toolbar">

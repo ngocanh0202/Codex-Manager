@@ -59,6 +59,7 @@ public static class WebHost
         app.UseAntiforgery();
         app.MapGet("/blazor.web.js", () => Asset("blazor.web.js", "text/javascript"));
         app.MapGet("/cxm.css", () => Asset("cxm.css", "text/css"));
+        app.MapGet("/icon.svg", () => Asset("icon.svg", "image/svg+xml"));
         app.MapRazorComponents<Components.App>().AddInteractiveServerRenderMode(options => options.ContentSecurityFrameAncestorsPolicy = null); // set by the guard
         await app.StartAsync(ct).ConfigureAwait(false);
         origin = app.Urls.Single();
@@ -72,7 +73,7 @@ public static class WebHost
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers.XContentTypeOptions = "nosniff";
         response.Headers.ContentSecurityPolicy =
-            $"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' {origin.Replace("http:", "ws:")}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+            $"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' {origin.Replace("http:", "ws:")}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
         // A foreign Host means DNS rebinding; a foreign Origin means another website is calling.
         if ("http://" + request.Host != origin || request.Headers.Origin is [{ } from, ..] && from != origin)

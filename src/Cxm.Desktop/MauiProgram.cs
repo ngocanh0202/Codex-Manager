@@ -2,6 +2,7 @@ using Cxm.Core;
 using Cxm.Core.Codex;
 using Cxm.Core.Storage;
 using Cxm.Core.Terminal;
+using Cxm.Core.Updates;
 using Cxm.Desktop.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
@@ -20,6 +21,7 @@ public static class MauiProgram
         builder.Services.AddMauiBlazorWebView();
         builder.Services.AddSingleton<TerminalSize>();
         builder.Services.AddSingleton<FolderPicker>();
+        builder.Services.AddSingleton<IAppUpdater>(_ => UpdateInstaller.CreateUpdater());
         builder.Services.AddSingleton(services =>
         {
             var size = services.GetRequiredService<TerminalSize>();

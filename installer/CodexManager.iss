@@ -23,6 +23,7 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 LZMANumBlockThreads=4
+SetupIconFile={#Source}\desktop\appicon.ico
 OutputDir={#Output}
 OutputBaseFilename=CodexManager-Setup-{#AppVersion}-x64
 
@@ -58,14 +59,35 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\CodexManager.exe"; Tasks: des
 
 [Run]
 Filename: "{app}\CodexManager.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CodexManager.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\CodexManager\WebView2"
+Type: filesandordirs; Name: "{localappdata}\CodexManager\Updates"
 Type: dirifempty; Name: "{localappdata}\CodexManager"
 
 [Code]
 const
   WebViewKey = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+{ The app starts this installer and then closes; wait for it instead of asking the user to close it. }
+function InitializeSetup: Boolean;
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while IsUpdate and CheckForMutexes('CodexManager-Running') and (Waited < 30000) do
+  begin
+    Sleep(200);
+    Waited := Waited + 200;
+  end;
+  Result := True;
+end;
 
 function HasWebView: Boolean;
 var

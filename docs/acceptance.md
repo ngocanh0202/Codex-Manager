@@ -20,4 +20,3 @@ Ngày 27/12/2026, Windows 11 Pro, Codex CLI 0.180.0, bản 0.1.0. Hai tài kho�
 - Gõ tiếng Việt bằng Unikey trong khung Codex.
 - Cuộn lại nội dung cũ trong khung Codex, hộp chọn thư mục của Windows, giao diện sáng.
 - Máy Windows chưa cài .NET, máy Windows 10.
-- GitHub Actions, vì mã nguồn chưa được đẩy lên.

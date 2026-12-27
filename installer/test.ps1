@@ -24,8 +24,20 @@ try {
     Start-Sleep 4
     Assert (-not $process.HasExited -and $process.MainWindowHandle -ne 0) 'the app opens a window and stays open'
     Assert (Test-Path "$env:LOCALAPPDATA\CodexManager\WebView2") 'browser data is outside the program folder'
+    # Updating: the installer starts while the app is open, waits for it, then opens the new one.
+    $update = Start-Process $Installer '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/UPDATE=1' -PassThru
+    Start-Sleep 3
+    Assert (-not $update.HasExited) 'an update waits for the app to close'
     $process.CloseMainWindow() | Out-Null
     Assert ($process.WaitForExit(15000)) 'the app closes'
+    Assert ($update.WaitForExit(90000) -and $update.ExitCode -eq 0) 'the update installs in the same folder'
+    $deadline = (Get-Date).AddSeconds(20)
+    do { Start-Sleep -Milliseconds 300; $process = Get-Process CodexManager -ErrorAction SilentlyContinue | Where-Object Path -eq "$app\CodexManager.exe" | Select-Object -First 1 }
+    while ((-not $process -or $process.MainWindowHandle -eq 0) -and (Get-Date) -lt $deadline)
+    Assert ($process -and $process.MainWindowHandle -ne 0) 'the app opens again after the update'
+    Start-Sleep 3
+    $process.CloseMainWindow() | Out-Null
+    Assert ($process.WaitForExit(15000)) 'the updated app closes'
 }
 finally {
     if ($process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
