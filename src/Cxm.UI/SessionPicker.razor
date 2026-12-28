@@ -47,12 +47,23 @@
     protected override async Task OnInitializedAsync()
     {
         Accounts.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
         try { _sessions = await Load(_closing.Token); }
         catch (OperationCanceledException) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _problem = QuotaText.FileProblem; }
     }
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        // An account was renamed or removed, so the list has to name the owners again.
+        var names = Accounts.Accounts.Select(account => account.Name).ToHashSet();
+        if (_sessions?.Any(session => session.Account is { } owner && !names.Contains(owner)) == true) await LoadAsync();
+        StateHasChanged();
+    });
 
     private string Owner(SavedSession session)
     {

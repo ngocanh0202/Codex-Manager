@@ -28,6 +28,7 @@ Get-FileHash .\CodexManager-Setup-0.1.0-x64.exe
 - Nếu tài khoản mới không có model đang dùng, app mở bằng model mặc định của tài khoản đó và báo cho bạn. Khi quay lại tài khoản cũ, phiên dùng lại model trước đó.
 - App mở lại đúng cuộc trò chuyện bạn đang dùng, kể cả sau `/new` hoặc khi có Codex khác mở ở cùng thư mục. Nếu không chắc là cuộc trò chuyện nào, app chỉ báo hết quota để bạn tự chuyển.
 - **Mở phiên cũ** liệt kê phiên của mọi tài khoản trong thư mục dự án đang chọn, kể cả tài khoản đã hết quota. Chọn một phiên để làm tiếp bằng tài khoản còn quota, lịch sử còn nguyên.
+- Kéo biểu tượng ⠿ để đổi chỗ tài khoản. Khi hết quota, app tìm tài khoản kế tiếp theo thứ tự này. Lọc và sắp xếp chỉ đổi cách hiển thị; chọn **Thứ tự gốc** để về lại như cũ.
 - Khi mọi tài khoản đều hết quota, app cho biết tài khoản nào hồi sớm nhất.
 - Các cửa sổ Codex mở ngoài app vẫn dùng tài khoản cũ cho đến khi bạn mở lại chúng.
 

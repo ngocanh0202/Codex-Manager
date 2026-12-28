@@ -1,5 +1,10 @@
 @implements IDisposable
 
+@{
+    var all = Accounts.Accounts;
+    var shown = AccountOrder.Show(all, _filter, _sort);
+    var canMove = _sort == AccountSort.Own && shown.Count > 1;
+}
 <section class="accounts" aria-label="Tài khoản">
     <h2>Tài khoản</h2>
     @if (_problem is not null)
@@ -17,11 +22,35 @@
             <button @onclick="() => _adding = true">Lưu tài khoản này</button>
         </div>
     }
-    <ul>
-        @foreach (var account in Accounts.Accounts)
+    @if (all.Count > 1)
+    {
+        <div class="account-view">
+            <select id="account-filter" aria-label="Lọc tài khoản" value="@(_filter?.ToString() ?? "")"
+                    @onchange="e => _filter = Enum.TryParse<QuotaStatus>(e.Value?.ToString(), out var status) ? status : null">
+                <option value="">Tất cả</option>
+                <option value="@QuotaStatus.Available">Dùng được</option>
+                <option value="@QuotaStatus.Exhausted">Hết quota</option>
+                <option value="@QuotaStatus.NeedsLogin">Cần đăng nhập</option>
+            </select>
+            <select id="account-sort" aria-label="Sắp xếp tài khoản" value="@_sort" @onchange="e => _sort = Enum.Parse<AccountSort>(e.Value!.ToString()!)">
+                <option value="@AccountSort.Own">Thứ tự gốc</option>
+                <option value="@AccountSort.Name">Theo tên</option>
+                <option value="@AccountSort.Usable">Còn dùng được trước</option>
+            </select>
+        </div>
+    }
+    <ul class="@(_dragged is null ? "" : "dragging")">
+        @foreach (var account in shown)
         {
-            <li @key="account.Name" data-account="@account.Name" class="account @(account.IsActive ? "active" : "")">
+            <li @key="account.Name" data-account="@account.Name" class="account @(account.IsActive ? "active" : "") @DragClass(account.Name, all)"
+                @onpointerover="e => DragOver(account.Name, e)" @onpointerup="DropAsync">
                 <div class="account-head">
+                    @if (canMove)
+                    {
+                        <button class="drag-handle" aria-label="Kéo để đổi chỗ @account.Name, hoặc dùng phím mũi tên lên xuống"
+                                title="Kéo để đổi chỗ. Khi hết quota, app chuyển tài khoản theo thứ tự này."
+                                @onpointerdown="() => _dragged = account.Name" @onkeydown="e => MoveByKeyAsync(e.Key, account.Name, shown)">⠿</button>
+                    }
                     <strong>@account.Name</strong>
                     @if (account.Quota?.PlanType is { } plan) { <span class="plan">@plan</span> }
                     @if (account.IsActive) { <span class="in-use">đang dùng</span> }
@@ -64,6 +93,14 @@
                         <button @onclick="() => _asking = default">Hủy</button>
                     </div>
                 }
+                else if (_asking == (account.Name, "rename"))
+                {
+                    <form class="rename" @onsubmit="() => RenameAsync(account.Name)">
+                        <input aria-label="Tên mới của @account.Name" value="@_newName" @oninput="e => _newName = e.Value?.ToString() ?? string.Empty" autocomplete="off" spellcheck="false" />
+                        <button type="submit" class="primary">Lưu</button>
+                        <button type="button" @onclick="() => _asking = default">Hủy</button>
+                    </form>
+                }
                 else
                 {
                     <div class="row">
@@ -74,6 +111,10 @@
                         @if (!account.IsActive)
                         {
                             <button disabled="@_busy" @onclick="() => AskUseAsync(account.Name)">Dùng</button>
+                        }
+                        <button disabled="@_busy" @onclick='() => (_asking, _newName) = ((account.Name, "rename"), account.Name)'>Đổi tên</button>
+                        @if (!account.IsActive)
+                        {
                             <button disabled="@_busy" @onclick='() => _asking = (account.Name, "remove")'>Xóa</button>
                         }
                     </div>
@@ -81,7 +122,11 @@
             </li>
         }
     </ul>
-    @if (Accounts.Accounts.Count == 0 && _adding is null)
+    @if (all.Count > 0 && shown.Count == 0)
+    {
+        <p class="hint">Không có tài khoản nào khớp bộ lọc.</p>
+    }
+    @if (all.Count == 0 && _adding is null)
     {
         <p class="hint">Chưa có tài khoản nào. Hãy thêm ít nhất hai tài khoản để tự chuyển khi hết quota.</p>
     }
@@ -110,6 +155,10 @@
     private bool? _adding; // null: closed, true: save the current Codex login, false: new login
     private bool _busy, _refreshing, _unsaved;
     private string? _problem, _info;
+    private QuotaStatus? _filter;
+    private AccountSort _sort;
+    private string _newName = "";
+    private string? _dragged, _over;
 
     protected override async Task OnInitializedAsync()
     {
@@ -131,6 +180,42 @@
     }
 
     private Task UseAsync(string name) => RunAsync(async () => _problem = QuotaText.Problem(await Accounts.UseAsync(name, default)));
+
+    private async Task RenameAsync(string name)
+    {
+        var newName = _newName.Trim();
+        await RunAsync(() => Accounts.RenameAsync(name, newName, _closing.Token));
+        if (_problem is not null) _asking = (name, "rename");
+    }
+
+    private void DragOver(string name, PointerEventArgs pointer)
+    {
+        if (_dragged is null) return;
+        if (pointer.Buttons == 0) (_dragged, _over) = (null, null); // released outside the list
+        else _over = name == _dragged ? null : name;
+    }
+
+    private Task DropAsync()
+    {
+        var (name, target) = (_dragged, _over);
+        (_dragged, _over) = (null, null);
+        return name is null || target is null ? Task.CompletedTask : RunAsync(() => Accounts.MoveAsync(name, target, _closing.Token));
+    }
+
+    private Task MoveByKeyAsync(string key, string name, IReadOnlyList<AccountView> shown)
+    {
+        var step = key switch { "ArrowUp" => -1, "ArrowDown" => 1, _ => 0 };
+        var place = shown.Select(account => account.Name).ToList().IndexOf(name) + step;
+        return step == 0 || place < 0 || place >= shown.Count ? Task.CompletedTask : RunAsync(() => Accounts.MoveAsync(name, shown[place].Name, _closing.Token));
+    }
+
+    private string DragClass(string name, IReadOnlyList<AccountView> all)
+    {
+        if (name == _dragged) return "dragged";
+        if (_dragged is null || name != _over) return "";
+        var names = all.Select(account => account.Name).ToList();
+        return names.IndexOf(_dragged) < names.IndexOf(name) ? "drop-after" : "drop-before";
+    }
 
     private Task ChooseModelAsync(string name) => RunAsync(async () =>
         _choosing = (name, await Accounts.ReadModelsAsync(name, _closing.Token)

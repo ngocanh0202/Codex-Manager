@@ -57,3 +57,12 @@ button.link:hover:not(:disabled) { text-decoration: underline; }
 .session-picker li button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 12px; text-align: left; }
 .session-title { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; }
 .session-time { font-variant-numeric: tabular-nums; }
+.account-view { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.account-view select { min-width: 0; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-height: 30px; padding: 3px 6px; }
+.rename { display: flex; gap: 6px; }
+.rename input { flex: 1; min-width: 0; }
+button.drag-handle { border: 0; background: none; padding: 0 2px; min-height: 24px; color: var(--muted); cursor: grab; touch-action: none; }
+.dragging, .dragging button { cursor: grabbing; user-select: none; }
+.account.dragged { opacity: .5; }
+.account.drop-before { box-shadow: 0 -4px 0 -1px var(--accent); }
+.account.drop-after { box-shadow: 0 4px 0 -1px var(--accent); }

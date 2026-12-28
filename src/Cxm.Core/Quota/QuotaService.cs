@@ -39,6 +39,7 @@ public sealed class QuotaService(CxmPaths paths, StateStore state, AccountStore 
         var codex = await locator.RequireAsync(ct).ConfigureAwait(false);
         // Codex may refresh the token while it runs, so nothing else may move this login meanwhile.
         using var held = await locks.AcquireAsync(CxmLock.ForAccount(account), _timeout * 3, ct).ConfigureAwait(false);
+        if (accounts.Identity(account) is null) throw new CxmException($"Không có tài khoản tên '{account}'."); // renamed or removed while waiting
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(_timeout);
         using var server = await AppServerClient.StartAsync(codex.Executable, HomeOf(account), limit.Token).ConfigureAwait(false);

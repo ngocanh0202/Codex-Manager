@@ -51,6 +51,11 @@ public sealed class AccountSwitcher(CxmPaths paths, StateStore state, AccountSto
     /// <summary>The saved account Codex is logged in with now, whatever the state file says.</summary>
     public string? CurrentAccount() => AuthIdentity.TryRead(paths.CodexAuth) is { } identity ? accounts.FindByIdentity(identity) : null;
 
+    public AuthIdentity? Identity(string account) => accounts.Identity(account);
+
+    /// <summary>What an account is called now; it may have been renamed.</summary>
+    public string? NameOf(AuthIdentity identity) => accounts.FindByIdentity(identity);
+
     /// <summary>Why the login Codex has now must not be replaced, when it belongs to no saved account.</summary>
     public SwitchResult UnknownLogin() => AuthIdentity.TryRead(paths.CodexAuth) is null ? SwitchResult.UnsupportedLogin : SwitchResult.UnsavedLogin;
 

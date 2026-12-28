@@ -16,11 +16,12 @@ public sealed partial class AccountStore(CxmPaths paths, StateStore state)
     public string? FindByIdentity(AuthIdentity identity) => state.Load().Accounts.FirstOrDefault(name => identity.SameAs(Identity(name)));
 
     /// <summary>Throws a message for the user when the name cannot be used for a new account.</summary>
-    public void CheckNewName(string name)
+    /// <param name="replaced">The account that gets this name, when it is renamed.</param>
+    public void CheckNewName(string name, string? replaced = null)
     {
         if (!IsValidName(name))
             throw new CxmException("Tên chỉ gồm chữ không dấu, số, '-' và '_', tối đa 32 ký tự, và không trùng với một lệnh của cxm.");
-        if (state.Load().Accounts.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (state.Load().Accounts.Where(account => account != replaced).Contains(name, StringComparer.OrdinalIgnoreCase))
             throw new CxmException($"Đã có tài khoản tên '{name}'.");
     }
 
@@ -35,6 +36,24 @@ public sealed partial class AccountStore(CxmPaths paths, StateStore state)
         PrepareHome(paths.AccountHome(name));
         AtomicFile.Copy(authFile, paths.AccountAuth(name));
         state.Update(current => current with { Accounts = [.. current.Accounts, name] });
+    }
+
+    public void Rename(string name, string newName)
+    {
+        if (!state.Load().Accounts.Contains(name)) throw new CxmException($"Không có tài khoản tên '{name}'.");
+        CheckNewName(newName, name);
+        // Windows sees "Acc" and "acc" as one folder, so there is nothing to move then.
+        var sameFolder = string.Equals(name, newName, StringComparison.OrdinalIgnoreCase);
+        // The login is copied before the old one goes, so stopping at any point never loses it.
+        if (!sameFolder)
+        {
+            PrepareHome(paths.AccountHome(newName));
+            if (File.Exists(paths.AccountAuth(name))) AtomicFile.Copy(paths.AccountAuth(name), paths.AccountAuth(newName));
+        }
+        state.Update(current => current.WithRenamed(name, newName));
+        if (sameFolder) return;
+        try { Directory.Delete(paths.AccountHome(name), recursive: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* no longer used */ }
     }
 
     public void Remove(string name)

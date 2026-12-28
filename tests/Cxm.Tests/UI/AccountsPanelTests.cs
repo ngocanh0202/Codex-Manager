@@ -26,6 +26,15 @@ internal sealed class FakeAccounts : IAccounts
     }
     public Task ReLoginAsync(string name, CancellationToken ct) { Calls.Add($"relogin {name}"); return Task.CompletedTask; }
     public Task<SwitchResult> UseAsync(string name, CancellationToken ct) { Calls.Add($"use {name}"); return Task.FromResult(UseResult); }
+    public Task RenameAsync(string name, string newName, CancellationToken ct)
+    {
+        Calls.Add($"rename {name} {newName}");
+        if (newName == "trung") throw new CxmException("Đã có tài khoản tên 'trung'.");
+        List[List.FindIndex(account => account.Name == name)] = List.Single(account => account.Name == name) with { Name = newName };
+        Changed?.Invoke();
+        return Task.CompletedTask;
+    }
+    public Task MoveAsync(string name, string target, CancellationToken ct) { Calls.Add($"move {name} {target}"); return Task.CompletedTask; }
     public Task RemoveAsync(string name, CancellationToken ct) { Calls.Add($"remove {name}"); return Task.CompletedTask; }
     public IReadOnlyList<string>? Models { get; set; } = ["small", "tiny"];
     public Task<IReadOnlyList<string>?> ReadModelsAsync(string name, CancellationToken ct) => Task.FromResult(Models);
