@@ -12,3 +12,4 @@ body { overflow: hidden; }
 .terminal-cover { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center; background: var(--bg); }
 @media (max-width: 760px) { .workspace { grid-template-columns: 240px minmax(0, 1fr); } }
 .open-web { margin-top: 12px; }
+.terminal-cover:has(.session-picker) { place-content: stretch; }

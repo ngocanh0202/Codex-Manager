@@ -112,7 +112,7 @@ public sealed class SessionWatcher(string sessionsDirectory, string? workingDire
         return tail.Matches.Value;
     }
 
-    private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(path.Replace('/', '\\').Replace(@"\\?\", "")).ToUpperInvariant();
+    internal static string Normalize(string path) => Path.TrimEndingDirectorySeparator(path.Replace('/', '\\').Replace(@"\\?\", "")).ToUpperInvariant();
 
     private void ReadModel(string line)
     {
@@ -164,10 +164,10 @@ public sealed class SessionWatcher(string sessionsDirectory, string? workingDire
         limits.ValueKind == JsonValueKind.Object && limits.TryGetProperty(name, out var window) && window.ValueKind == JsonValueKind.Object
         && window.TryGetProperty("used_percent", out var used) && used.ValueKind == JsonValueKind.Number && used.GetDouble() >= 100;
 
-    private static string? Text(JsonElement parent, string name) =>
+    internal static string? Text(JsonElement parent, string name) =>
         parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    private static JsonElement? Parse(string line)
+    internal static JsonElement? Parse(string line)
     {
         try { return JsonElement.Parse(line) is { ValueKind: JsonValueKind.Object } root ? root : null; }
         catch (JsonException) { return null; }

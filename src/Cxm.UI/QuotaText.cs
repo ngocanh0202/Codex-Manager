@@ -31,6 +31,15 @@ public static class QuotaText
         return at - now < TimeSpan.FromDays(7) ? $"{Days[(int)local.DayOfWeek]} {local:HH\\:mm}" : $"{local:dd\\/MM}";
     }
 
+    /// <summary>When something last happened.</summary>
+    public static string PastTime(DateTimeOffset at, DateTimeOffset now)
+    {
+        var (local, today) = (at.ToLocalTime(), now.ToLocalTime());
+        if (local.Date == today.Date) return $"hôm nay {local:HH\\:mm}";
+        if (local.Date == today.Date.AddDays(-1)) return $"hôm qua {local:HH\\:mm}";
+        return local.Year == today.Year ? $"{local:dd\\/MM HH\\:mm}" : $"{local:dd\\/MM\\/yyyy}";
+    }
+
     public static string Status(QuotaSnapshot? quota) => quota?.Status switch
     {
         null => "đang đọc…",
@@ -54,7 +63,7 @@ public static class QuotaText
         RunnerNotice.Switched switched => [.. SwitchedLines(switched)],
         RunnerNotice.AllExhausted { Account: { } account, At: { } at, SomeUnknown: true } =>
             [$"Chưa có tài khoản nào dùng được ngay. {account} hồi lúc {ResetTime(at, now)}. Các tài khoản khác chưa đọc được quota hoặc cần đăng nhập lại."],
-        RunnerNotice.ModelReplaced replaced => [$"{replaced.Account} không còn dùng được model {replaced.OldModel}, nên phiên này dùng {replaced.NewModel}."],
+        RunnerNotice.ModelReplaced replaced => [$"{replaced.Account} không dùng được model {replaced.OldModel}, nên phiên này dùng {replaced.NewModel}."],
         RunnerNotice.AllExhausted { Account: { } account, At: { } at } =>
             [$"Mọi tài khoản đều hết quota. {account} hồi sớm nhất lúc {ResetTime(at, now)}."],
         RunnerNotice.AllExhausted => ["Không còn tài khoản nào dùng được. Hãy làm mới quota hoặc đăng nhập lại."],
