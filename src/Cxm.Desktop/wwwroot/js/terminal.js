@@ -15,7 +15,7 @@ export function create(element, owner) {
         scrollback: 10000,
         allowProposedApi: false,
         windowsPty: { backend: "conpty", buildNumber: 26100 },
-        theme: { background: "#111827" },
+        theme: { background: "#111827", scrollbarSliderBackground: "#475061", scrollbarSliderHoverBackground: "#a0a9b6", scrollbarSliderActiveBackground: "#4cc3a5" },
     });
     const fitter = new FitAddon.FitAddon();
     term.loadAddon(fitter);
