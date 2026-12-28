@@ -122,6 +122,22 @@ public sealed class AccountManager : IAccounts
         Changed?.Invoke();
     }
 
+    public async Task RenameAsync(string name, string newName, CancellationToken ct)
+    {
+        using (await _locks.AcquireAsync(CxmLock.Switch, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false))
+        using (await _locks.AcquireAsync(CxmLock.ForAccount(name), TimeSpan.FromSeconds(75), ct).ConfigureAwait(false))
+            _accounts.Rename(name, newName);
+        if (_known.TryRemove(name, out var quota)) _known[newName] = quota;
+        Changed?.Invoke();
+        if (quota is null) await RefreshOneAsync(newName, ct).ConfigureAwait(false); // a read under the old name may just have been missed
+    }
+
+    public Task MoveAsync(string name, string target, CancellationToken ct) => Task.Run(() =>
+    {
+        _state.Update(state => state.WithMoved(name, target));
+        Changed?.Invoke();
+    }, ct);
+
     public async Task RemoveAsync(string name, CancellationToken ct)
     {
         using (await _locks.AcquireAsync(CxmLock.Switch, TimeSpan.FromSeconds(30), ct).ConfigureAwait(false))

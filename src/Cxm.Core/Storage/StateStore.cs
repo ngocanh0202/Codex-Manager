@@ -15,6 +15,22 @@ public sealed record CxmState(string? ActiveAccount, IReadOnlyList<string> Accou
         return this with { Models = models };
     }
 
+    public CxmState WithRenamed(string name, string newName)
+    {
+        var renamed = this with { Accounts = [.. Accounts.Select(account => account == name ? newName : account)], ActiveAccount = ActiveAccount == name ? newName : ActiveAccount };
+        return Models?.GetValueOrDefault(name) is { } model ? renamed.WithModel(name, null).WithModel(newName, model) : renamed;
+    }
+
+    /// <summary>Puts an account in the place of another; those between them move up or down.</summary>
+    public CxmState WithMoved(string name, string target)
+    {
+        var accounts = Accounts.ToList();
+        var place = accounts.IndexOf(target);
+        if (place < 0 || !accounts.Remove(name)) return this;
+        accounts.Insert(place, name);
+        return this with { Accounts = accounts };
+    }
+
     public static CxmState Empty { get; } = new(null, [], [], false);
 }
 

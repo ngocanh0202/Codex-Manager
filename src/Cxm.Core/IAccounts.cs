@@ -12,6 +12,10 @@ public interface IAccounts
     Task AddAsync(string name, bool useCurrent, CancellationToken ct);
     Task ReLoginAsync(string name, CancellationToken ct);
     Task<SwitchResult> UseAsync(string name, CancellationToken ct);
+    /// <summary>The login, model and place in the list stay the same. An open session keeps running.</summary>
+    Task RenameAsync(string name, string newName, CancellationToken ct);
+    /// <summary>Puts an account in the place of another one. The next account after a limit is chosen in this order.</summary>
+    Task MoveAsync(string name, string target, CancellationToken ct);
     Task RemoveAsync(string name, CancellationToken ct);
     /// <summary>The models this account may use, its default first. Null when they could not be read.</summary>
     Task<IReadOnlyList<string>?> ReadModelsAsync(string name, CancellationToken ct);

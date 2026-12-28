@@ -36,9 +36,11 @@ public sealed class CodexLogin(CxmPaths paths, AccountStore accounts, StateStore
             if (!expected.SameAs(AuthIdentity.TryRead(authFile)))
                 throw new CxmException($"Bạn vừa đăng nhập một tài khoản OpenAI khác với '{name}'. Đăng nhập cũ được giữ nguyên.");
             using (await locks.AcquireAsync(CxmLock.Switch, LockTimeout, ct).ConfigureAwait(false))
-            using (await locks.AcquireAsync(CxmLock.ForAccount(name), LockTimeout, ct).ConfigureAwait(false))
             {
-                AtomicFile.Copy(authFile, paths.AccountAuth(name));
+                // It may have been renamed or removed in another window during the login.
+                var saved = accounts.FindByIdentity(expected) ?? throw new CxmException($"Không có tài khoản tên '{name}'.");
+                using var held = await locks.AcquireAsync(CxmLock.ForAccount(saved), LockTimeout, ct).ConfigureAwait(false);
+                AtomicFile.Copy(authFile, paths.AccountAuth(saved));
                 if (expected.SameAs(AuthIdentity.TryRead(paths.CodexAuth))) AtomicFile.Copy(authFile, paths.CodexAuth);
             }
         }, ct).ConfigureAwait(false);

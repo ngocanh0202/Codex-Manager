@@ -109,6 +109,64 @@ public sealed class AccountManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task Rename_keeps_login_model_place_and_quota()
+    {
+        _home.AddAccounts("a", "b", "c");
+        _fake.Script(new { quotas = new { b = Fake.Quota("plus-available") }, models = new { b = new[] { "small" } } });
+        await _manager.RefreshAsync(default);
+        await _manager.SetModelAsync("b", "small", default);
+        await _manager.RenameAsync("b", "congty", default);
+        Assert.Equal(["a", "congty", "c"], _manager.Accounts.Select(account => account.Name));
+        var renamed = _manager.Accounts[1];
+        Assert.Equal(("b@example.com", "small", QuotaStatus.Available), (renamed.Email, renamed.Model, renamed.Quota!.Status));
+        Assert.False(Directory.Exists(_home.Paths.AccountHome("b")));
+        Assert.Equal(["congty"], _home.State.Load().Models!.Keys);
+    }
+
+    [Fact]
+    public async Task Renamed_active_account_stays_active_and_can_be_switched_back_to()
+    {
+        _home.AddAccounts("a", "b");
+        await _manager.RenameAsync("a", "chinh", default);
+        Assert.Equal("chinh", _home.State.Load().ActiveAccount);
+        await _manager.UseAsync("b", default);
+        Assert.Equal(SwitchResult.Switched, await _manager.UseAsync("chinh", default));
+    }
+
+    [Fact]
+    public async Task Changing_only_the_case_of_a_name_never_loses_the_login()
+    {
+        _home.AddAccounts("a", "b");
+        await _manager.RenameAsync("b", "B", default);
+        Assert.Equal(["a", "B"], _manager.Accounts.Select(account => account.Name));
+        Assert.Equal("b@example.com", _manager.Accounts[1].Email);
+    }
+
+    [Theory]
+    [InlineData("b", "A", "Đã có")]
+    [InlineData("b", "có dấu", "không dấu")]
+    [InlineData("x", "y", "Không có")]
+    public async Task Impossible_rename_changes_nothing(string name, string newName, string problem)
+    {
+        _home.AddAccounts("a", "b");
+        Assert.Contains(problem, (await Assert.ThrowsAsync<CxmException>(() => _manager.RenameAsync(name, newName, default))).Message);
+        Assert.Equal(["a@example.com", "b@example.com"], _manager.Accounts.Select(account => account.Email));
+    }
+
+    [Theory]
+    [InlineData("a", "c", "b c a d")]
+    [InlineData("d", "b", "a d b c")]
+    [InlineData("a", "a", "a b c d")]
+    [InlineData("a", "gone", "a b c d")]
+    public async Task Moved_account_takes_the_place_of_the_other(string name, string target, string expected)
+    {
+        _home.AddAccounts("a", "b", "c", "d");
+        await _manager.MoveAsync(name, target, default);
+        Assert.Equal(expected, string.Join(' ', _home.State.Load().Accounts));
+        Assert.Equal("a", _home.State.Load().ActiveAccount);
+    }
+
+    [Fact]
     public async Task Api_key_login_explains_how_to_continue()
     {
         _home.AddAccounts("a", "b");

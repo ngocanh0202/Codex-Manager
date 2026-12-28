@@ -42,6 +42,22 @@ public sealed class SessionRunnerOldSessionTests : SessionRunnerTestBase
     }
 
     [Fact]
+    public async Task Account_renamed_while_its_session_is_open_still_moves_on()
+    {
+        var services = Cxm.Core.CxmServices.Create(_home.Paths, Fake.Locator, () => new Cxm.Core.Terminal.ConPtyHost(80, 25), null, TimeSpan.FromMilliseconds(50));
+        services.Runner.Notice += _notices.Enqueue;
+        _fake.Script(new { quotas = Quotas(), limited = new[] { "a" }, turnLengthMs = 2500 });
+        var run = services.Runner.RunAsync(_project, [], _stop.Token);
+        await Until(() => Starts().Count == 1);
+        await services.Manager.RenameAsync("a", "chinh", _stop.Token);
+        _fake.Script(new { quotas = Quotas("plus-exhausted") });
+        await Until(() => TurnsDone == 2);
+        Assert.Equal(["a", "b"], Starts().Select(start => start.User));
+        Assert.Equal("chinh", Assert.IsType<RunnerNotice.Switched>(Assert.Single(_notices)).From);
+        await Stop(run);
+    }
+
+    [Fact]
     public async Task Old_session_moves_on_when_the_quota_runs_out_again()
     {
         var id = WriteSession("model-a");

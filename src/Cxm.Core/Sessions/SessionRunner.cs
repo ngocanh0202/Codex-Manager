@@ -136,6 +136,7 @@ public sealed class SessionRunner
             if (waiting.Answer is not null) requests.Writer.TryWrite(waiting);
         ICodexHost? started = null;
         var account = _switcher.CurrentAccount();
+        var identity = account is null ? null : _switcher.Identity(account);
         var limitSeen = false;
         await using var watcher = new SessionWatcher(_paths.CodexSessions, SessionDirectory(project, arguments), KnownSession(arguments), _watchInterval, PicksSession(arguments),
             file => started?.ProcessId is { } id ? FileOwner.IsHeldBy(file, id) : null);
@@ -166,6 +167,7 @@ public sealed class SessionRunner
                 if (!requests.Reader.TryRead(out request)) continue;
                 try
                 {
+                    if (identity is not null) account = _switcher.NameOf(identity) ?? account; // renamed meanwhile
                     var plan = await PlanAsync(request, account, arguments, lastModels, watcher, ct).ConfigureAwait(false);
                     if (plan is null || (exit.IsCompleted && request.Answer is null)) continue;
                     var others = _processes.CountOthers(host.ProcessId);

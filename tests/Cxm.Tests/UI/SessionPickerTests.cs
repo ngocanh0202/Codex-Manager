@@ -43,6 +43,17 @@ public sealed class SessionPickerTests : BunitContext
     }
 
     [Fact]
+    public async Task Renamed_account_is_shown_with_its_new_name()
+    {
+        _accounts.List.Add(new AccountView("acc1", null, true, null));
+        var name = "acc1";
+        var picker = Picker(_ => Task.FromResult<IReadOnlyList<SavedSession>>([Session("1", "x", name)]));
+        name = "chinh";
+        await _accounts.RenameAsync("acc1", "chinh", default);
+        picker.WaitForAssertion(() => Assert.Contains("chinh · đang dùng", picker.Markup), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void Click_picks_that_session()
     {
         Picker(Session("1", "một", null), Session("2", "hai", null)).Find("[data-session='2']").Click();
