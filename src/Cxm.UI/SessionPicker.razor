@@ -1,0 +1,70 @@
+@implements IDisposable
+
+<section class="session-picker" aria-label="Phiên cũ">
+    <div class="session-picker-head">
+        <h2>Phiên cũ trong thư mục này</h2>
+        <button @onclick="OnClosed">Đóng</button>
+    </div>
+    @if (_problem is not null)
+    {
+        <p class="problem" role="alert">@_problem</p>
+    }
+    else if (_sessions is null)
+    {
+        <p class="hint" role="status">Đang tìm phiên cũ…</p>
+    }
+    else if (_sessions.Count == 0)
+    {
+        <p class="hint">Chưa có phiên nào trong thư mục này.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var session in _sessions)
+            {
+                <li @key="session.Id">
+                    <button data-session="@session.Id" title="@session.Title" @onclick="() => OnPicked.InvokeAsync(session.Id)">
+                        <span class="session-title">@(session.Title ?? "Phiên chưa có tên")</span>
+                        <span class="hint">@Owner(session)</span>
+                        <span class="hint session-time">@QuotaText.PastTime(session.LastUsed, DateTimeOffset.Now)</span>
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IAccounts Accounts { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<CancellationToken, Task<IReadOnlyList<SavedSession>>> Load { get; set; } = null!;
+    [Parameter] public EventCallback<string> OnPicked { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    private readonly CancellationTokenSource _closing = new();
+    private IReadOnlyList<SavedSession>? _sessions;
+    private string? _problem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Accounts.Changed += OnChanged;
+        try { _sessions = await Load(_closing.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _problem = QuotaText.FileProblem; }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string Owner(SavedSession session)
+    {
+        if (session.Account is null) return session.CreatorRecorded ? "tài khoản khác" : "không rõ tài khoản";
+        var account = Accounts.Accounts.FirstOrDefault(account => account.Name == session.Account);
+        var inUse = account is { IsActive: true } && account.Quota?.Status is not (QuotaStatus.Exhausted or QuotaStatus.NeedsLogin);
+        return $"{session.Account} · {(inUse ? "đang dùng" : QuotaText.Status(account?.Quota))}";
+    }
+
+    public void Dispose()
+    {
+        Accounts.Changed -= OnChanged;
+        _closing.Cancel();
+    }
+}

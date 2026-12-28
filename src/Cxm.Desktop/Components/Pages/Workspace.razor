@@ -28,7 +28,7 @@
                 </div>
                 <button disabled="@_running" @onclick="PickAsync">Chọn thư mục</button>
                 <button class="primary" disabled="@(!CanStart)" @onclick="() => StartAsync()">Phiên mới</button>
-                <button disabled="@(!CanStart)" @onclick='() => StartAsync("resume")'>Mở phiên cũ</button>
+                <button disabled="@(!CanStart)" @onclick="() => _picking = true">Mở phiên cũ</button>
             </div>
             <NoticeBar Notice="_notice" OnClose="() => _notice = null" />
             <div class="terminal-area">
@@ -36,7 +36,15 @@
                 @if (!_running)
                 {
                     <div class="terminal-cover">
-                        <p>@(_ended ?? "Chọn thư mục dự án rồi mở một phiên Codex.")</p>
+                        @if (_picking && _project is { Length: > 0 } project)
+                        {
+                            <SessionPicker @key="project" Accounts="Services.Manager" OnPicked='id => StartAsync("resume", id)' OnClosed="() => _picking = false"
+                                           Load="ct => Task.Run(() => Services.Sessions.List(project, ct), ct)" />
+                        }
+                        else
+                        {
+                            <p>@(_ended ?? "Chọn thư mục dự án rồi mở một phiên Codex.")</p>
+                        }
                     </div>
                 }
             </div>
@@ -53,7 +61,7 @@
     private RunningWeb? _web;
     private IReadOnlyList<string> _recent = [];
     private string? _project, _ended;
-    private bool _riskAccepted, _running;
+    private bool _riskAccepted, _running, _picking;
     private RunnerNotice? _notice;
 
     private bool CanStart => !_running && !string.IsNullOrEmpty(_project);
@@ -113,7 +121,7 @@
             _notice = new RunnerNotice.Failed("Không tìm thấy thư mục dự án này nữa.");
             return;
         }
-        (_running, _notice, _ended) = (true, null, null);
+        (_running, _picking, _notice, _ended) = (true, false, null, null);
         try
         {
             Remember(_project!);

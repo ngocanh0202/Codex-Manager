@@ -36,14 +36,15 @@ public sealed class SessionRunner
     private readonly ICodexProcesses _processes;
     private readonly Func<ICodexHost> _createHost;
     private readonly TimeSpan? _watchInterval;
+    private readonly SessionCatalog _sessions;
     private int _running;
     private bool _open;
     private volatile ChannelWriter<Request>? _requests;
 
     internal SessionRunner(CxmPaths paths, StateStore state, CodexLocator locator, IQuotaService quota, AccountSelector selector,
-        AccountSwitcher switcher, ICodexProcesses processes, Func<ICodexHost> createHost, TimeSpan? watchInterval)
+        AccountSwitcher switcher, ICodexProcesses processes, Func<ICodexHost> createHost, TimeSpan? watchInterval, SessionCatalog sessions)
     {
-        (_paths, _state, _locator, _quota) = (paths, state, locator, quota);
+        (_paths, _state, _locator, _quota, _sessions) = (paths, state, locator, quota, sessions);
         (_selector, _switcher, _processes, _createHost, _watchInterval) = (selector, switcher, processes, createHost, watchInterval);
     }
 
@@ -73,7 +74,7 @@ public sealed class SessionRunner
             // The daemon keeps the account it started with, so our sessions never use it.
             IReadOnlyList<string> next = [.. arguments.Where(argument => argument != "--no-daemon")];
             if (ResumeArguments.IsInteractive(next) && !ResumeArguments.ChoosesModel(next)
-                && _switcher.CurrentAccount() is { } first && await StartModelAsync(first, ct).ConfigureAwait(false) is { } model) next = ResumeArguments.WithModel(next, model);
+                && _switcher.CurrentAccount() is { } first && await StartModelAsync(first, KnownSession(next), ct).ConfigureAwait(false) is { } model) next = ResumeArguments.WithModel(next, model);
             var lastModels = new Dictionary<string, string>(); // what each account used in this session
             while (true)
             {
@@ -219,12 +220,14 @@ public sealed class SessionRunner
             : new Plan(target, ResumeArguments.WithModel(resume, wanted), resume, null, wanted == current ? null : wanted);
     }
 
-    /// <summary>The model to open a session with, or null for Codex's own setting.</summary>
-    private async Task<string?> StartModelAsync(string account, CancellationToken ct)
+    /// <summary>The model to open a session with, or null for Codex's own setting or the one an old session already has.</summary>
+    private async Task<string?> StartModelAsync(string account, string? oldSession, CancellationToken ct)
     {
-        if (ChosenModel(account) is not { } chosen) return null;
-        if (await _quota.ReadModelsAsync(account, ct).ConfigureAwait(false) is not { Count: > 0 } models || models.Contains(chosen)) return chosen;
-        Notice?.Invoke(new RunnerNotice.ModelReplaced(account, chosen, models[0]));
+        var chosen = ChosenModel(account);
+        // Another account may have made the session, with a model this one cannot use.
+        if ((chosen ?? (oldSession is null ? null : _sessions.LastModel(oldSession))) is not { } wanted) return null;
+        if (await _quota.ReadModelsAsync(account, ct).ConfigureAwait(false) is not { Count: > 0 } models || models.Contains(wanted)) return chosen;
+        Notice?.Invoke(new RunnerNotice.ModelReplaced(account, wanted, models[0]));
         return models[0];
     }
 

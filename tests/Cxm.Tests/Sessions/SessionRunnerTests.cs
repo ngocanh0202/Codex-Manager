@@ -407,7 +407,7 @@ public sealed class SessionRunnerModelTests : SessionRunnerTestBase
         _fake.Script(new { quotas = Quotas(), models = new { a = new[] { "small" } }, exitCode = 0 });
         await Runner().RunAsync(_project, [], _stop.Token);
         Assert.Equal(["-m", "small", "--no-daemon"], Assert.Single(Starts()).Args);
-        Assert.Equal(["a không còn dùng được model gone, nên phiên này dùng small."], Cxm.UI.QuotaText.Notice(Assert.Single(_notices), DateTimeOffset.Now));
+        Assert.Equal(["a không dùng được model gone, nên phiên này dùng small."], Cxm.UI.QuotaText.Notice(Assert.Single(_notices), DateTimeOffset.Now));
     }
 
     [Theory]
